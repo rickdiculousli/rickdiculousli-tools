@@ -195,7 +195,7 @@ A watcher checks every 15 minutes. It exits on `stop`, when its T3 thread is arc
 
 ## Weed audit
 
-`weed-audit` is authored here. It runs a read-only audit of an autonomous agent run or large diff to surface **weeds**: unilateral ironclad rules, hard refusals, silent filters, baked-in value judgments, self-locking tests, and unowned live-state side effects that proactive agents replicate across code, prompts, hooks, and docs without explicit user sign-off. It is `/weed-audit:weed-audit` in Claude Code.
+`weed-audit` is authored here. It runs a read-only audit of an autonomous agent run or large diff to surface **weeds**: unilateral ironclad rules, hard refusals, silent filters, baked-in value judgments, self-locking tests, and unowned live-state side effects that proactive agents replicate across code, prompts, hooks, and docs without explicit user sign-off. It is explicit-only (`/weed-audit:weed-audit` in Claude Code, `$weed-audit` in Codex) and does not activate automatically.
 
 ## Install from this checkout
 

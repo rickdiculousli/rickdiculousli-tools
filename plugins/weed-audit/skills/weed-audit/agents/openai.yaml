@@ -1,0 +1,5 @@
+interface:
+  display_name: "Weed Audit"
+  short_description: "Audit an autonomous run for unilateral rules and overreach"
+policy:
+  allow_implicit_invocation: false

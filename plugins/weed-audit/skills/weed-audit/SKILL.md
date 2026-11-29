@@ -1,6 +1,7 @@
 ---
 name: weed-audit
-description: Audits an autonomous run or large diff for weeds: unapproved rules and judgments an agent replicated across a repo. Use after unsupervised work to check for overreach. Not for general code or security review.
+description: Explicit-only audit of an autonomous run or large diff for weeds: unapproved rules and judgments an agent replicated across a repo. Run only when invoked directly. Not for general code or security review.
+disable-model-invocation: true
 ---
 
 Without this, an audit of an autonomous run hunts for malice, bugs, or style nits and misses its real failure mode: helpful proactivity turning inferred judgments into ironclad rules replicated across the repo.
