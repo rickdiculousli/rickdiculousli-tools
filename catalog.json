@@ -15,6 +15,7 @@
     "plugins/pocock",
     "plugins/pick-principles",
     "plugins/hillclimb",
-    "plugins/ui-onboarding"
+    "plugins/ui-onboarding",
+    "plugins/context-nudge"
   ]
 }

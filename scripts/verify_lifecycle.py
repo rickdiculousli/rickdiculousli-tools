@@ -273,7 +273,9 @@ def verify_host(host: str, root: Path, profile: Path) -> dict:
         require(not marketplaces("isolation"), f"{host} isolation failed: profile already has marketplaces")
         # Use an unfiltered list before any marketplace exists.
         before = json_command("isolation", "plugin", "list", "--available", "--json")
-        require(not before["installed"], f"{host} isolation failed: profile already has installed plugins")
+        # Claude Code lists the plugins it ships (`<name>@builtin`) as installed in every profile.
+        leftover = [item for item in before["installed"] if not plugin_id(item).endswith("@builtin")]
+        require(not leftover, f"{host} isolation failed: profile already has installed plugins")
         result["stages"].append("empty_profile")
 
         registered = True  # Also clean up a partially successful registration.

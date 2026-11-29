@@ -20,6 +20,7 @@ the current user. Author and marketplace names are shared package identity.
 | `skill-shaper` | Supported host |
 | `hillclimb` | Supported host that can spawn subagents |
 | `ui-onboarding` | Supported host, `git`, and internet access to read candidate skills |
+| `context-nudge` | Python 3.10+; nudges reach a T3 Code thread through the `t3` CLI on PATH |
 
 Recorded live quota/transcript checks cover Apple Silicon macOS and Ubuntu x86_64.
 Intel Mac Whisper dependency selection is covered by a metadata regression test;
@@ -46,6 +47,7 @@ See [verification evidence and scope](docs/verification.md).
 | `skill-shaper` | `skill-shaper` skill: creates a new agent skill or reshapes one that triggers on the wrong requests, adapted from upstream |
 | `hillclimb` | `hillclimb` skill: improves a piece of work round by round until fresh LLM judges, one per aspect, score each chosen aspect at its target out of 10 |
 | `ui-onboarding` | `ui-onboarding` skill: explores a project and the available design skills, evaluates each against it, and installs the best two or three as project skills |
+| `context-nudge` | `track-context` skill: a per-session watcher tells a long Claude Code, Codex or Antigravity session its context at thresholds, and how to compact and resume |
 
 ## Visual audit reports
 
@@ -164,6 +166,30 @@ how UI is checked, skills already present), reads candidate design skills in ful
 and a fresh search without running anything from them, and installs the best two or three as
 vendored folders in `.agents/skills/`, linked into `.claude/skills/`, never as plugins. Picks,
 rejections and flags are recorded in the project. It is `/ui-onboarding:ui-onboarding` in Claude Code.
+
+## Context nudge
+
+`context-nudge` is authored here, adapted from buildermesh's context line. Invoking `track-context`
+(`/context-nudge:track-context` in Claude Code) registers the session that runs it. Claude Code,
+Codex and Antigravity name their sessions in `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` and
+`ANTIGRAVITY_CONVERSATION_ID`. The script then reads the tail of that session's transcript. It
+installs no hooks and changes no host settings. In a T3 Code thread, `start` launches a detached
+watcher that sends each nudge into the thread with `t3 thread send`, so it arrives as the thread's
+next turn. In Claude Code outside T3, `watch --once` runs as a background command and exits with
+the first nudge owed. Elsewhere the session runs `check` at milestones. By default the nudges come
+from 250k tokens and every 50k after, the compact-at-a-milestone advice from 300k, and the
+compact-now advice from 400k. Those numbers assume a 1M-token window, and a known smaller window
+scales them. Each nudge names the session's state file and how its harness compacts and resumes.
+
+```sh
+python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py start --state-file cache/plan.md
+python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py check   # context now; changes nothing
+python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py stop
+```
+
+Session records live in `${XDG_STATE_HOME:-~/.local/state}/rickdiculousli-tools/context-nudge/sessions/`.
+A record unchanged for seven days, with no watcher holding its lock, is removed at the next `start`.
+A watcher exits on `stop`, or after its transcript has been unchanged for three days.
 
 ## Install from this checkout
 

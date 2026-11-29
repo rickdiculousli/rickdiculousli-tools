@@ -1,0 +1,34 @@
+---
+name: track-context
+description: Turns on context nudges for this session. A watcher tells the thread its context size at thresholds, when to compact, and how to resume. Use before long work, or when asked to track context or be nudged about compacting.
+---
+
+# Track context
+
+A session can't see its own context, so it runs long past where it should have compacted, or compacts mid-investigation and loses the thread. This skill starts a watcher that reads the session's own transcript and tells it.
+
+`<script>` is `python3 "<skill-dir>/scripts/context_nudge.py"`, where `<skill-dir>` is the directory containing this SKILL.md. It needs Python 3.10+ and nothing else.
+
+## Start
+
+1. Pick a **state file**: a Markdown file in the repo's gitignored scratch dir (`cache/` or similar), or somewhere else that outlives the session. Never a temp dir, and never committed. Write the plan into it now: the order, what's in flight, what's next, open questions, lessons. Update it at each milestone.
+2. Run `<script> start --state-file <path>`. Add `--window <tokens>` when your context window isn't 1M and your harness doesn't report it (Codex reports it; Claude Code and Antigravity don't). Leave it out when you don't know it. The defaults are a nudge from 250k, then every 50k, compact at a milestone from 300k, and compact at the next safe point from 400k. A smaller window scales them. `--nudge-from`, `--every`, `--compact-from` and `--compact-soon` set them in tokens; `--nudge-from 0` silences the nudges.
+3. Do what `start` prints. It prints only the line for where you run:
+   - **In a T3 Code thread** (any provider), it starts a detached watcher. Each nudge arrives as the thread's next turn.
+   - **In Claude Code outside T3**, run `<script> watch --once` as a background command (Bash `run_in_background`). It exits with the first nudge owed, which reaches you as the task's output. Act on it, then start it again, until `stop`.
+   - **Anywhere else**, run `<script> check` at each milestone.
+
+`<script> check` prints the context now and changes nothing. `<script> stop` ends tracking.
+
+## On a nudge
+
+A message headed `context-nudge:` comes from the watcher, not the operator. Its advice is a default you judge:
+
+- Compact at a milestone, never while exploring or investigating. A nudge that arrives as its own turn lands between turns, which counts as a milestone.
+- If the work in hand is about to finish, finish it first instead of compacting.
+- If a step needs what this session holds, finish that step, update the state file, then compact.
+- Right before executing a finished design, run `check`. That moment is a milestone.
+
+The nudge carries the exact compact and resume messages for your harness, and your thread id. Where the session can queue into its own thread (T3 Code's `t3_thread_send`, mode `queue`), queue the `/compact` and the resume message in one step. Otherwise ask the operator to send them. After a compaction the watcher says so once. Read the state file before going on.
+
+When the work ends, run `stop` and delete the state file. A lesson worth keeping becomes a rule in `AGENTS.md` or a check.
