@@ -30,8 +30,8 @@ PLUGIN = "context-nudge"
 SCRIPT = Path(__file__).resolve()
 # The operator's policy on a 1M-token window, one nudge at each: at 250k compact
 # if the earlier context is detached from the work ahead; at a milestone from
-# 350k; at the next safe point from 400k. A known window of another size scales them.
-DEFAULTS = {"nudge_from": 250_000, "compact_from": 350_000, "compact_soon": 400_000}
+# 350k; at the next safe point from 450k. A known window of another size scales them.
+DEFAULTS = {"nudge_from": 250_000, "compact_from": 350_000, "compact_soon": 450_000}
 REFERENCE_WINDOW = 1_000_000
 POLL = 15 * 60.0  # seconds between checks; a failed send is retried at the next one
 IDLE_EXIT = 6 * 3600  # a watcher exits after its transcript is unchanged this long

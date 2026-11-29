@@ -136,7 +136,7 @@ class Owed(Base):
     def test_each_level_once_in_order(self):
         record = dict(self.record)
         lines = self.walk(record, [(200_000, None), (251_000, None), (304_000, None), (352_000, None),
-                                   (360_000, None), (401_000, None), (452_000, None), (900_000, None)])
+                                   (401_000, None), (452_000, None), (460_000, None), (900_000, None)])
         self.assertEqual(lines[0], "")
         self.assertIn("is 251k. Compact now only if the earlier context is completely detached", lines[1])
         self.assertIn("You'll hear again at 350k.", lines[1])
@@ -145,7 +145,7 @@ class Owed(Base):
         self.assertIn("is 352k. Compact at your next milestone", lines[3])
         self.assertIn("cache/plan.md", lines[3])
         self.assertEqual(lines[4], "")
-        self.assertIn("is 401k. Compact at the next safe point", lines[5])
+        self.assertIn("is 452k. Compact at the next safe point", lines[5])
         self.assertEqual(lines[6:], ["", ""])
 
     def test_compaction_said_once_then_levels_again(self):
@@ -163,14 +163,14 @@ class Owed(Base):
 
     def test_known_window_scales_defaults(self):
         c = cn.thresholds({"overrides": {"every": 50_000}}, 500_000)
-        self.assertEqual(c, {"nudge_from": 125_000, "compact_from": 175_000, "compact_soon": 200_000})
+        self.assertEqual(c, {"nudge_from": 125_000, "compact_from": 175_000, "compact_soon": 225_000})
         line, _ = cn.owed(dict(self.record, harness="codex"), (176_000, 500_000))
         self.assertIn("176k of a 500k window. Compact at your next milestone", line)
         self.assertIn("`/compact`, then `Resume: read cache/plan.md", line)
 
     def test_t3_thread_and_antigravity_compact_wording(self):
         record = dict(self.record, harness="antigravity", t3_thread="th-9", level=0)
-        line, _ = cn.owed(record, (420_000, None))
+        line, _ = cn.owed(record, (460_000, None))
         self.assertIn("t3_thread_send (threadId th-9, mode queue)", line)
         self.assertIn("compacts and continues", line)
 
