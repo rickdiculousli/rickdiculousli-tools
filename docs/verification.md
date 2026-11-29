@@ -1,5 +1,7 @@
 # Native lifecycle verification
 
+2026-11-29: `weed-audit` 0.1.3: replaced the unquoted `: ` in `SKILL.md`'s frontmatter `description` with an em dash so strict YAML parsers accept it (`YAML.safe_load` verified on `SKILL.md` and `agents/openai.yaml`; `sync_marketplaces.py --check` passed; unit and lifecycle suites were not re-run). `weed-audit` `SKILL.md` `53701b6c761933afd577b2525551016d97923f2c73a02596795dc3616fc2cddb`.
+
 2026-11-29: `weed-audit` 0.1.2: explicit-only activation. Added `disable-model-invocation: true` to `SKILL.md` frontmatter, `policy.allow_implicit_invocation: false` in `agents/openai.yaml`, and explicit-only wording in the description and README. `sync_marketplaces.py --check`, the unit suite (208 tests), and `verify_lifecycle.py --hosts claude antigravity` passed on the Mac (Claude Code 2.1.332 and Antigravity 1.5.20); Codex is not installed on the Mac so Codex lifecycle verification was not run. `weed-audit` `SKILL.md` `ab62facaebe5ed2dc03fda07de5631cb7316e9cd5a935c2454f80fd0eb85962d`, `agents/openai.yaml` `e9f5476fcf0d4cb9a5f29e1870e44ae596116d40b1a2872a56f4bb86f52a1973`.
 
 2026-11-29: `weed-audit` 0.1.1: prose pass with `skill-shaper`. Tightened the description to drop example lists, removed repeated surface lists and general know-how, and compressed the five questions and report format while keeping every steering invariant. `sync_marketplaces.py --check` passed; unit, lifecycle, and routing tests were not run (prose-only pass). `weed-audit` `SKILL.md` `366af7ec399a73b61e87e9fc7d6bade03f498ce3044d8c3656c4a8aff780b5cc`.
