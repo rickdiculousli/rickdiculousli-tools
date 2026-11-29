@@ -19,6 +19,7 @@ In:
 - **Delivery is a message into the thread.** In a T3 Code thread, `start` launches a detached watcher that sends each nudge with `t3 thread send`, and it arrives as the next turn. In Claude Code outside T3, `watch --once` runs as a background command and exits with the nudge. Elsewhere the session runs `check` at milestones.
 - **The nudges and their wording come from buildermesh's line:** 250k, then every 50k; compact at a milestone from 300k; at the next safe point from 400k. Each crossing is said once, and a compaction is said once. A known window of another size scales the defaults. Each nudge names the session's state file and how its harness compacts and resumes. In T3, that's queueing `/compact` and the resume message with `t3_thread_send`; elsewhere, asking the operator.
 - **State** lives in the plugin's XDG state dir, one record per session. A watcher holds its session's lock, and records idle for seven days are pruned.
+- **A watcher is cheap and ends with its thread.** It checks every 15 minutes. It exits on `stop`, which signals it; when `t3 thread show` reports its thread archived, settled or deleted (an unreachable T3 server doesn't count); after three failed sends in a row; and after six hours with no transcript change.
 
 Out: hooks of any host, editing host settings, a lead's hand-off advice (buildermesh's), compacting on the session's behalf.
 
@@ -28,7 +29,7 @@ Judge: opus, because the wording steers sessions' judgment.
 A T3 thread that invoked `track-context` gets `context-nudge: this session's context is 304k. Compact at your next milestone, ...` as its next turn, naming its state file and the `t3_thread_send` step.
 
 ## Verification
-The repo's verify. `tests/test_context_nudge.py` drives fake transcripts of all three harnesses. It covers each level said once, a compaction said once, a failed send retried and not recorded, pruning that spares a held lock, and a detached watcher sending through a fake `t3` until `stop`.
+The repo's verify. `tests/test_context_nudge.py` drives fake transcripts of all three harnesses. It covers each level said once, a compaction said once, a failed send retried and not recorded, pruning that spares a held lock, a watcher exiting after repeated failed sends or on a gone thread, and a detached watcher sending through a fake `t3` until `stop`.
 
 ## Shown
 - Claude Code, watch --once: `watch --once` run as a background command in a live T3 Claude session -> `context-nudge: this session's context is 201k. You'll hear again every 50k.`, delivered mid-turn as the task's output.

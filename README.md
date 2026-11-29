@@ -189,7 +189,7 @@ python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py stop
 
 Session records live in `${XDG_STATE_HOME:-~/.local/state}/rickdiculousli-tools/context-nudge/sessions/`.
 A record unchanged for seven days, with no watcher holding its lock, is removed at the next `start`.
-A watcher exits on `stop`, or after its transcript has been unchanged for three days.
+A watcher checks every 15 minutes. It exits on `stop`, when its T3 thread is archived, settled or deleted, after three failed sends in a row, or after its transcript has been unchanged for six hours.
 
 ## Install from this checkout
 

@@ -14,7 +14,7 @@ A session can't see its own context, so it runs long past where it should have c
 1. Pick a **state file**: a Markdown file in the repo's gitignored scratch dir (`cache/` or similar), or somewhere else that outlives the session. Never a temp dir, and never committed. Write the plan into it now: the order, what's in flight, what's next, open questions, lessons. Update it at each milestone.
 2. Run `<script> start --state-file <path>`. Add `--window <tokens>` when your context window isn't 1M and your harness doesn't report it (Codex reports it; Claude Code and Antigravity don't). Leave it out when you don't know it. The defaults are a nudge from 250k, then every 50k, compact at a milestone from 300k, and compact at the next safe point from 400k. A smaller window scales them. `--nudge-from`, `--every`, `--compact-from` and `--compact-soon` set them in tokens; `--nudge-from 0` silences the nudges.
 3. Do what `start` prints. It prints only the line for where you run:
-   - **In a T3 Code thread** (any provider), it starts a detached watcher. Each nudge arrives as the thread's next turn.
+   - **In a T3 Code thread** (any provider), it starts a detached watcher that checks every 15 minutes. Each nudge arrives as the thread's next turn. The watcher exits when the thread is archived, settled or deleted, or after six hours with no activity. A thread that resumes after that runs `start` again.
    - **In Claude Code outside T3**, run `<script> watch --once` as a background command (Bash `run_in_background`). It exits with the first nudge owed, which reaches you as the task's output. Act on it, then start it again, until `stop`.
    - **Anywhere else**, run `<script> check` at each milestone.
 

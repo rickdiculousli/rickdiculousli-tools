@@ -215,22 +215,55 @@ class Watching(Base):
         self.track()
         key = cn.session_key("claude", "w3")
         self.store.update(key, t3_thread="th-1")
-        sends, clock = [], [0.0]
+        sends = []
 
         def send(thread, message):
             sends.append(message)
             return len(sends) > 1
 
         def sleep(_):
-            clock[0] += 30
             if len(sends) == 2:
                 self.store.update(key, enabled=False)
 
-        with patch.object(cn, "send_t3", send):
-            cn.watch(self.store, key, once=False, poll=0, clock=lambda: clock[0], sleep=sleep)
+        with patch.object(cn, "send_t3", send), patch.object(cn, "thread_gone", lambda thread: False):
+            self.assertEqual(cn.watch(self.store, key, once=False, poll=0, sleep=sleep), 0)
         self.assertEqual(len(sends), 2)
         self.assertIn("An automated message from the context watcher", sends[1])
         self.assertEqual(self.store.load(key)["level"], 250_000)
+
+    def test_exits_after_repeated_failed_sends(self):
+        self.claude("w5", claude_line(260_000))
+        self.track()
+        key = cn.session_key("claude", "w5")
+        self.store.update(key, t3_thread="th-1")
+        sends = []
+        with patch.object(cn, "send_t3", lambda thread, message: sends.append(message) and False), \
+                patch.object(cn, "thread_gone", lambda thread: False), redirect_stdout(io.StringIO()):
+            self.assertEqual(cn.watch(self.store, key, once=False, poll=0, sleep=lambda _: None), 1)
+        self.assertEqual(len(sends), cn.MAX_FAILED_SENDS)
+        self.assertEqual(self.store.load(key)["level"], 0)
+
+    def test_exits_when_thread_is_gone(self):
+        self.claude("w6", claude_line(260_000))
+        self.track()
+        key = cn.session_key("claude", "w6")
+        self.store.update(key, t3_thread="th-1")
+        with patch.object(cn, "send_t3", lambda thread, message: self.fail("sent into a gone thread")), \
+                patch.object(cn, "thread_gone", lambda thread: True), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cn.watch(self.store, key, once=False, poll=0, sleep=lambda _: None), 0)
+        self.assertIn("archived, settled or deleted", out.getvalue())
+
+    def test_thread_gone_reads_t3(self):
+        def fake(rc, out):
+            return lambda *a, **k: subprocess.CompletedProcess(a, rc, out, "")
+        with patch.object(cn.shutil, "which", lambda name: "/bin/t3"):
+            for rc, out, gone in [(0, '{"thread":{"archived":false,"settled":false}}', False),
+                                  (0, '{"thread":{"archived":true}}', True),
+                                  (0, '{"thread":{"settled":true}}', True),
+                                  (1, "Thread x is no longer available.", True),
+                                  (1, "connect ECONNREFUSED", False)]:
+                with patch.object(cn.subprocess, "run", fake(rc, out)):
+                    self.assertEqual(cn.thread_gone("x"), gone, out)
 
     def test_check_changes_nothing(self):
         self.claude("w4", claude_line(310_000))
@@ -271,7 +304,9 @@ class DetachedWatcher(Base):
         bin_dir.mkdir()
         sent = self.root / "sent.txt"
         fake = bin_dir / "t3"
-        fake.write_text(f"#!/bin/sh\necho \"$@\" >> '{sent}'\ncat >> '{sent}'\n")
+        fake.write_text("#!/bin/sh\n"
+                        "if [ \"$2\" = show ]; then echo '{\"thread\":{\"archived\":false}}'; exit 0; fi\n"
+                        f"echo \"$@\" >> '{sent}'\ncat >> '{sent}'\n")
         fake.chmod(0o755)
         self.env["PATH"] = f"{bin_dir}{os.pathsep}{self.env['PATH']}"
         self.env["T3CODE_THREAD_ID"] = "thread-7"

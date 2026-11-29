@@ -20,6 +20,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -32,9 +33,9 @@ SCRIPT = Path(__file__).resolve()
 # window of another size scales them.
 DEFAULTS = {"nudge_from": 250_000, "every": 50_000, "compact_from": 300_000, "compact_soon": 400_000}
 REFERENCE_WINDOW = 1_000_000
-POLL = 5.0  # seconds between transcript stats
-RETRY = 60.0  # seconds before a failed delivery is tried again
-IDLE_EXIT = 3 * 86400  # a watcher exits after its transcript is unchanged this long
+POLL = 15 * 60.0  # seconds between checks; a failed send is retried at the next one
+IDLE_EXIT = 6 * 3600  # a watcher exits after its transcript is unchanged this long
+MAX_FAILED_SENDS = 3  # a watcher exits after this many failed sends in a row
 KEEP = 7 * 86400  # session records unchanged this long are pruned at the next start
 TAIL_FIRST, TAIL_MAX = 64 << 10, 16 << 20
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
@@ -448,6 +449,26 @@ def send_t3(thread: str, message: str) -> bool:
     return result.returncode == 0
 
 
+def thread_gone(thread: str) -> bool:
+    """The T3 thread is archived, settled or deleted. A t3 that can't answer
+    (its server down) is not evidence the thread is gone."""
+    t3 = shutil.which("t3")
+    if not t3:
+        return False
+    try:
+        result = subprocess.run([t3, "thread", "show", "--json", "--messages", "0", thread],
+                                capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if result.returncode:
+        return "no longer available" in result.stdout + result.stderr
+    try:
+        info = json.loads(result.stdout).get("thread") or {}
+    except (ValueError, AttributeError):
+        return False
+    return bool(info.get("archived") or info.get("settled"))
+
+
 def watch(store: Store, key: str, once: bool, poll: float = POLL, clock=time.time, sleep=time.sleep) -> int:
     handle = store.claim(key)
     if handle is None:
@@ -459,10 +480,13 @@ def watch(store: Store, key: str, once: bool, poll: float = POLL, clock=time.tim
             raise Fail("context-nudge: this session isn't tracked; run start first")
         store.update(key, watcher_pid=os.getpid(), watcher_mode="once" if once else "t3")
         path = Path(record["transcript"])
-        seen, changed, retry_at = None, clock(), None
+        seen, changed, failed = None, clock(), 0
         while True:
             record = store.load(key)
             if record is None or not record.get("enabled"):
+                return 0
+            if not once and thread_gone(record["t3_thread"]):
+                print(f"context-nudge: T3 thread {record['t3_thread']} is archived, settled or deleted; exiting")
                 return 0
             now = clock()
             try:
@@ -470,11 +494,10 @@ def watch(store: Store, key: str, once: bool, poll: float = POLL, clock=time.tim
                 sig = (st.st_size, st.st_mtime_ns)
             except OSError:
                 sig = None
-            due = retry_at is not None and now >= retry_at
-            if sig is not None and (sig != seen or due):
+            if sig is not None and (sig != seen or failed):
                 if sig != seen:
                     changed = now
-                seen, retry_at = sig, None
+                seen = sig
                 line, new = owed(record, measure(record["harness"], path))
                 if new is not None:
                     if line:
@@ -484,9 +507,13 @@ def watch(store: Store, key: str, once: bool, poll: float = POLL, clock=time.tim
                         else:
                             delivered = send_t3(record["t3_thread"], framed(line, record))
                         if not delivered:
-                            retry_at = now + RETRY
+                            failed += 1
+                            if failed >= MAX_FAILED_SENDS:
+                                print(f"context-nudge: {failed} sends failed in a row; exiting")
+                                return 1
                             sleep(poll)
                             continue
+                        failed = 0
                     store.update(key, **new)
                     if line and once:
                         return 0
@@ -609,10 +636,14 @@ def cmd_check(args, store: Store, env) -> int:
 
 def cmd_stop(args, store: Store, env) -> int:
     key, _ = tracked(args, store, env)
-    store.update(key, enabled=False)
-    deadline = time.time() + POLL + 2
+    record = store.update(key, enabled=False) or {}
+    if store.watching(key) and record.get("watcher_pid"):
+        # The lock is held, so the recorded pid is the live watcher's.
+        with contextlib.suppress(OSError):
+            os.kill(record["watcher_pid"], signal.SIGTERM)
+    deadline = time.time() + 5
     while store.watching(key) and time.time() < deadline:
-        time.sleep(0.5)
+        time.sleep(0.2)
     print("Stopped tracking this session." + (" The watcher hasn't exited yet." if store.watching(key) else ""))
     return 0
 
