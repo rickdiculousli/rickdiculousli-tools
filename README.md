@@ -179,7 +179,7 @@ next turn. In Claude Code outside T3, `watch --once` runs as a background comman
 the first nudge owed. Elsewhere the session runs `check` at milestones. By default the nudges come
 from 250k tokens and every 50k after, the compact-at-a-milestone advice from 300k, and the
 compact-now advice from 400k. Those numbers assume a 1M-token window, and a known smaller window
-scales them. Each nudge names the session's state file and how its harness compacts and resumes.
+scales them. Each nudge names the session's state file and how its harness compacts and resumes. Sessions that run buildermesh (`bmesh`) commands don't use it, since bmesh already reports their context.
 
 ```sh
 python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py start --state-file cache/plan.md

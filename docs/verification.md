@@ -1,5 +1,7 @@
 # Native lifecycle verification
 
+2026-11-28: `context-nudge` 0.1.3: `track-context` doesn't start in a session that runs buildermesh (`bmesh`) commands. bmesh already reports that session's context with advice for its role. The description says so in a "Not for" clause, and the body says so in one paragraph. Behaviour of the script is unchanged. `track-context` `SKILL.md` `e2dbcdf6e9c71dceae5da1ae0cbc7cc7747b26080c7f0479c014c8b371f0b3b0`.
+
 2026-11-28: `context-nudge` 0.1.2: prose pass on `track-context`. The description is now two sentences in a user's words, and four body lines are clearer. Behaviour is unchanged. `track-context` `SKILL.md` `47504257146541b259668964d3617c8cb9ae49d90f3ac69a14cb6073ca80232c`.
 
 2026-11-28: `context-nudge` 0.1.1: the watcher checks every 15 minutes. It exits when `t3 thread show` reports its thread archived, settled or deleted, after three failed sends in a row, or after six hours with no transcript change. `stop` signals it. Against the live T3 server on k16, the thread check read this thread as live and a deleted thread id as gone (`checked`). A real watcher started in this thread exited within 0.25 s of `stop` (`checked`). An unreachable T3 server, an archived thread and a settled thread are covered by mocked tests only. `track-context` `SKILL.md` `833eef29ff0588d3e21fdac5e69bdb89c60ef5aa964e3fd9b187bd00e6fbb6cd`.

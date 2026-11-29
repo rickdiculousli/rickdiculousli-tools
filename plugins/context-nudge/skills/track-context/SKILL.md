@@ -1,11 +1,13 @@
 ---
 name: track-context
-description: Tracks this session's context size and tells it, at set thresholds, when to compact and how to resume. Use before long work, or when asked to watch the context or say when to compact.
+description: Tracks this session's context size and tells it, at set thresholds, when to compact and how to resume. Use before long work, or when asked to watch the context or say when to compact. Not for buildermesh (bmesh) sessions, whose commands already report it.
 ---
 
 # Track context
 
 A session can't see its own context, so it runs long past where it should have compacted, or compacts mid-investigation and loses the thread. This skill starts a watcher that reads the session's own transcript and tells it when to compact.
+
+Don't start it in a session that runs buildermesh (`bmesh`) commands, such as a lead, executor, coordinator or round engineer. bmesh already tells that session its context and gives the advice for its role, and a second watcher would repeat or contradict it.
 
 `<script>` is `python3 "<skill-dir>/scripts/context_nudge.py"`, where `<skill-dir>` is the directory containing this SKILL.md. It needs only Python 3.10+.
 
