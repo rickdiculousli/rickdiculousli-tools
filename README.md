@@ -21,6 +21,7 @@ the current user. Author and marketplace names are shared package identity.
 | `hillclimb` | Supported host that can spawn subagents |
 | `ui-onboarding` | Supported host, `git`, and internet access to read candidate skills |
 | `context-nudge` | Python 3.10+; nudges reach a T3 Code thread through the `t3` CLI on PATH |
+| `weed-audit` | Supported host (subagent support recommended for large diffs) |
 
 Recorded live quota/transcript checks cover Apple Silicon macOS and Ubuntu x86_64.
 Intel Mac Whisper dependency selection is covered by a metadata regression test;
@@ -48,6 +49,7 @@ See [verification evidence and scope](docs/verification.md).
 | `hillclimb` | `hillclimb` skill: improves a piece of work round by round until fresh LLM judges, one per aspect, score each chosen aspect at its target out of 10 |
 | `ui-onboarding` | `ui-onboarding` skill: explores a project and the available design skills, evaluates each against it, and installs the best two or three as project skills |
 | `context-nudge` | `track-context` skill: a per-session watcher tells a long Claude Code, Codex or Antigravity session its context at thresholds, and how to compact and resume |
+| `weed-audit` | `weed-audit` skill: read-only audit of an autonomous run or large diff for weeds—unilateral ironclad rules, hard refusals, silent filters, and self-locking tests replicated without user sign-off |
 
 ## Visual audit reports
 
@@ -191,6 +193,10 @@ Session records live in `${XDG_STATE_HOME:-~/.local/state}/rickdiculousli-tools/
 A record unchanged for seven days, with no watcher holding its lock, is removed at the next `start`.
 A watcher checks every 15 minutes. It exits on `stop`, when its T3 thread is archived, settled or deleted, after three failed sends in a row, or after its transcript has been unchanged for six hours.
 
+## Weed audit
+
+`weed-audit` is authored here. It runs a read-only audit of an autonomous agent run or large diff to surface **weeds**: unilateral ironclad rules, hard refusals, silent filters, baked-in value judgments, self-locking tests, and unowned live-state side effects that proactive agents replicate across code, prompts, hooks, and docs without explicit user sign-off. It is `/weed-audit:weed-audit` in Claude Code.
+
 ## Install from this checkout
 
 Run these commands from the repository root. They register this local checkout
@@ -213,6 +219,7 @@ claude plugin install pick-principles@rickdiculousli-tools
 claude plugin install hillclimb@rickdiculousli-tools
 claude plugin install ui-onboarding@rickdiculousli-tools
 claude plugin install context-nudge@rickdiculousli-tools
+claude plugin install weed-audit@rickdiculousli-tools
 claude plugin list --available --json
 claude plugin details visual-audit
 ```
@@ -237,6 +244,7 @@ codex plugin add pick-principles@rickdiculousli-tools
 codex plugin add hillclimb@rickdiculousli-tools
 codex plugin add ui-onboarding@rickdiculousli-tools
 codex plugin add context-nudge@rickdiculousli-tools
+codex plugin add weed-audit@rickdiculousli-tools
 codex plugin list --marketplace rickdiculousli-tools --available --json
 ```
 
@@ -253,7 +261,7 @@ Point `~/.gemini/config/plugins.json` directly at `plugins/` so every `git pull`
   "entries": [
     {
       "path": "~/repos/rickdiculousli-tools/plugins",
-      "include_only": ["quota", "yt-transcript", "method", "skill-shaper", "pocock", "pick-principles", "context-nudge"]
+      "include_only": ["quota", "yt-transcript", "method", "skill-shaper", "pocock", "pick-principles", "context-nudge", "weed-audit"]
     }
   ]
 }
@@ -281,6 +289,7 @@ claude plugin uninstall pocock@rickdiculousli-tools
 claude plugin uninstall pick-principles@rickdiculousli-tools
 claude plugin uninstall hillclimb@rickdiculousli-tools
 claude plugin uninstall ui-onboarding@rickdiculousli-tools
+claude plugin uninstall weed-audit@rickdiculousli-tools
 claude plugin marketplace remove rickdiculousli-tools
 
 codex plugin remove visual-audit@rickdiculousli-tools
@@ -295,6 +304,7 @@ codex plugin remove pocock@rickdiculousli-tools
 codex plugin remove pick-principles@rickdiculousli-tools
 codex plugin remove hillclimb@rickdiculousli-tools
 codex plugin remove ui-onboarding@rickdiculousli-tools
+codex plugin remove weed-audit@rickdiculousli-tools
 codex plugin marketplace remove rickdiculousli-tools
 ```
 

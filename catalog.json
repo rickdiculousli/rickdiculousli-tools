@@ -16,6 +16,7 @@
     "plugins/pick-principles",
     "plugins/hillclimb",
     "plugins/ui-onboarding",
-    "plugins/context-nudge"
+    "plugins/context-nudge",
+    "plugins/weed-audit"
   ]
 }

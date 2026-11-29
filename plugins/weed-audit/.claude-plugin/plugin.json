@@ -1,0 +1,15 @@
+{
+  "name": "weed-audit",
+  "version": "0.1.0",
+  "description": "weed-audit skill: audits an autonomous agent run or diff for weeds—unilateral rules, hard refusals, and silent filters replicated across code, prompts, and tests without user sign-off.",
+  "author": {
+    "name": "Rick Li"
+  },
+  "keywords": [
+    "audit",
+    "review",
+    "autonomy",
+    "overreach",
+    "prompts"
+  ]
+}
