@@ -28,10 +28,10 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 PLUGIN = "context-nudge"
 SCRIPT = Path(__file__).resolve()
-# The operator's policy on a 1M-token window: hear from 250k, then every 50k;
-# compact at a milestone from 300k, at the next safe point from 400k. A known
-# window of another size scales them.
-DEFAULTS = {"nudge_from": 250_000, "every": 50_000, "compact_from": 300_000, "compact_soon": 400_000}
+# The operator's policy on a 1M-token window, one nudge at each: at 250k compact
+# if the earlier context is detached from the work ahead; at a milestone from
+# 350k; at the next safe point from 400k. A known window of another size scales them.
+DEFAULTS = {"nudge_from": 250_000, "compact_from": 350_000, "compact_soon": 400_000}
 REFERENCE_WINDOW = 1_000_000
 POLL = 15 * 60.0  # seconds between checks; a failed send is retried at the next one
 IDLE_EXIT = 6 * 3600  # a watcher exits after its transcript is unchanged this long
@@ -342,7 +342,7 @@ def thresholds(record: dict, window: int | None) -> dict:
     window = record.get("window") or window
     scale = window / REFERENCE_WINDOW if window else 1.0
     out = {k: int(v * scale) for k, v in DEFAULTS.items()}
-    out.update({k: v for k, v in (record.get("overrides") or {}).items() if v is not None})
+    out.update({k: v for k, v in (record.get("overrides") or {}).items() if k in DEFAULTS and v is not None})
     return out
 
 
@@ -351,8 +351,6 @@ def level_of(c: dict, tokens: int) -> int:
     if c["nudge_from"] <= 0 or tokens < c["nudge_from"]:
         return 0
     level = c["nudge_from"]
-    if c["every"] > 0:
-        level += (tokens - c["nudge_from"]) // c["every"] * c["every"]
     for t in (c["compact_from"], c["compact_soon"]):
         if c["nudge_from"] <= t <= tokens:
             level = max(level, t)
@@ -392,10 +390,10 @@ def advice(c: dict, level: int, record: dict) -> str:
     if c["compact_from"] > 0 and level >= c["compact_from"]:
         return ("Compact at your next milestone, never while exploring or investigating; if the work in hand "
                 "is about to finish, finish it first. " + how_to_compact(record))
-    if c["every"] > 0:
-        return f"You'll hear again every {k(c['every'])}."
     ahead = [t for t in (c["compact_from"], c["compact_soon"]) if t > level]
-    return f"You'll hear again at {k(min(ahead))}." if ahead else ""
+    again = f" You'll hear again at {k(min(ahead))}." if ahead else ""
+    return ("Compact now only if the earlier context is completely detached from the work at hand and the work "
+            f"after it; otherwise carry on.{again} " + how_to_compact(record))
 
 
 def owed(record: dict, reading, say_compaction: bool = True) -> tuple[str, dict | None]:
@@ -566,7 +564,7 @@ def cmd_start(args, store: Store, env) -> int:
     reading = measure(harness, path)
     c = thresholds(record, reading[1] if isinstance(reading, tuple) else None)
     now = f"context {k(reading[0])}" if isinstance(reading, tuple) else "no context read yet"
-    print(f"Tracking {harness} session {session[:8]} ({now}): nudges from {k(c['nudge_from'])}, every {k(c['every'])}; "
+    print(f"Tracking {harness} session {session[:8]} ({now}): a nudge at {k(c['nudge_from'])}; "
           f"compact at a milestone from {k(c['compact_from'])}, at the next safe point from {k(c['compact_soon'])}.")
     if not record.get("state_file"):
         print("No state file named: pass --state-file <path> so the nudges name it.")

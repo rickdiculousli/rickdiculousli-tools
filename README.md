@@ -176,9 +176,9 @@ Codex and Antigravity name their sessions in `CLAUDE_CODE_SESSION_ID`, `CODEX_TH
 installs no hooks and changes no host settings. In a T3 Code thread, `start` launches a detached
 watcher that sends each nudge into the thread with `t3 thread send`, so it arrives as the thread's
 next turn. In Claude Code outside T3, `watch --once` runs as a background command and exits with
-the first nudge owed. Elsewhere the session runs `check` at milestones. By default the nudges come
-from 250k tokens and every 50k after, the compact-at-a-milestone advice from 300k, and the
-compact-now advice from 400k. Those numbers assume a 1M-token window, and a known smaller window
+the first nudge owed. Elsewhere the session runs `check` at milestones. By default there are three nudges:
+at 250k tokens, compact only if the earlier context is detached from the work ahead; at 350k,
+compact at a milestone; at 400k, compact at the next safe point. Those numbers assume a 1M-token window, and a known smaller window
 scales them. Each nudge names the session's state file and how its harness compacts and resumes. Sessions that run buildermesh (`bmesh`) commands don't use it, since bmesh already reports their context.
 
 ```sh

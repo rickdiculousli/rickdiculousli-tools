@@ -135,18 +135,18 @@ class Owed(Base):
 
     def test_each_level_once_in_order(self):
         record = dict(self.record)
-        lines = self.walk(record, [(200_000, None), (251_000, None), (260_000, None), (304_000, None),
-                                   (310_000, None), (352_000, None), (401_000, None), (402_000, None)])
+        lines = self.walk(record, [(200_000, None), (251_000, None), (304_000, None), (352_000, None),
+                                   (360_000, None), (401_000, None), (452_000, None), (900_000, None)])
         self.assertEqual(lines[0], "")
-        self.assertIn("is 251k. You'll hear again every 50k.", lines[1])
+        self.assertIn("is 251k. Compact now only if the earlier context is completely detached", lines[1])
+        self.assertIn("You'll hear again at 350k.", lines[1])
+        self.assertIn("ask the operator to send `/compact", lines[1])
         self.assertEqual(lines[2], "")
-        self.assertIn("is 304k. Compact at your next milestone", lines[3])
+        self.assertIn("is 352k. Compact at your next milestone", lines[3])
         self.assertIn("cache/plan.md", lines[3])
-        self.assertIn("ask the operator to send `/compact", lines[3])
         self.assertEqual(lines[4], "")
-        self.assertIn("is 352k. Compact at your next milestone", lines[5])
-        self.assertIn("is 401k. Compact at the next safe point", lines[6])
-        self.assertEqual(lines[7], "")
+        self.assertIn("is 401k. Compact at the next safe point", lines[5])
+        self.assertEqual(lines[6:], ["", ""])
 
     def test_compaction_said_once_then_levels_again(self):
         record = dict(self.record, level=400_000, tokens=412_000)
@@ -162,10 +162,10 @@ class Owed(Base):
         self.assertEqual(new["level"], 0)
 
     def test_known_window_scales_defaults(self):
-        c = cn.thresholds({}, 500_000)
-        self.assertEqual(c, {"nudge_from": 125_000, "every": 25_000, "compact_from": 150_000, "compact_soon": 200_000})
-        line, _ = cn.owed(dict(self.record, harness="codex"), (151_000, 500_000))
-        self.assertIn("151k of a 500k window. Compact at your next milestone", line)
+        c = cn.thresholds({"overrides": {"every": 50_000}}, 500_000)
+        self.assertEqual(c, {"nudge_from": 125_000, "compact_from": 175_000, "compact_soon": 200_000})
+        line, _ = cn.owed(dict(self.record, harness="codex"), (176_000, 500_000))
+        self.assertIn("176k of a 500k window. Compact at your next milestone", line)
         self.assertIn("`/compact`, then `Resume: read cache/plan.md", line)
 
     def test_t3_thread_and_antigravity_compact_wording(self):
@@ -200,15 +200,15 @@ class Watching(Base):
         def sleep(_):
             n = next(ticks)
             if n == 2:
-                self.append(path, claude_line(305_000, msg="m9"))
+                self.append(path, claude_line(355_000, msg="m9"))
             if n > 50:
                 raise AssertionError("watcher never printed")
 
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertEqual(cn.watch(self.store, key, once=True, poll=0, sleep=sleep), 0)
-        self.assertIn("context is 305k. Compact at your next milestone", out.getvalue())
-        self.assertEqual(self.store.load(key)["level"], 300_000)
+        self.assertIn("context is 355k. Compact at your next milestone", out.getvalue())
+        self.assertEqual(self.store.load(key)["level"], 350_000)
 
     def test_failed_send_is_retried_not_recorded(self):
         path = self.claude("w3", claude_line(260_000))
@@ -285,14 +285,14 @@ class Watching(Base):
                     self.assertEqual(cn.thread_gone("x"), gone, out)
 
     def test_check_changes_nothing(self):
-        self.claude("w4", claude_line(310_000))
+        self.claude("w4", claude_line(360_000))
         self.track()
         code, out, _ = self.run_main("check")
         self.assertEqual(code, 0)
-        self.assertIn("context 310k (claude session w4, tracked, no watcher running): Compact at your next milestone", out)
+        self.assertIn("context 360k (claude session w4, tracked, no watcher running): Compact at your next milestone", out)
         self.assertEqual(self.store.load(cn.session_key("claude", "w4"))["level"], 0)
         code, out, _ = self.run_main("check", "--json")
-        self.assertEqual(json.loads(out)["tokens"], 310_000)
+        self.assertEqual(json.loads(out)["tokens"], 360_000)
 
     def test_no_session_is_an_actionable_error(self):
         code, _, err = self.run_main("start")
