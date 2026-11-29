@@ -212,6 +212,7 @@ claude plugin install pocock@rickdiculousli-tools
 claude plugin install pick-principles@rickdiculousli-tools
 claude plugin install hillclimb@rickdiculousli-tools
 claude plugin install ui-onboarding@rickdiculousli-tools
+claude plugin install context-nudge@rickdiculousli-tools
 claude plugin list --available --json
 claude plugin details visual-audit
 ```
@@ -235,6 +236,7 @@ codex plugin add pocock@rickdiculousli-tools
 codex plugin add pick-principles@rickdiculousli-tools
 codex plugin add hillclimb@rickdiculousli-tools
 codex plugin add ui-onboarding@rickdiculousli-tools
+codex plugin add context-nudge@rickdiculousli-tools
 codex plugin list --marketplace rickdiculousli-tools --available --json
 ```
 
@@ -251,7 +253,7 @@ Point `~/.gemini/config/plugins.json` directly at `plugins/` so every `git pull`
   "entries": [
     {
       "path": "~/repos/rickdiculousli-tools/plugins",
-      "include_only": ["quota", "yt-transcript", "method", "skill-shaper", "pocock", "pick-principles"]
+      "include_only": ["quota", "yt-transcript", "method", "skill-shaper", "pocock", "pick-principles", "context-nudge"]
     }
   ]
 }
