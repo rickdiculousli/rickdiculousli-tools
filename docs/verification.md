@@ -1,5 +1,7 @@
 # Native lifecycle verification
 
+2026-11-28: `context-nudge` 0.1.4: the watcher no longer sends a message after a compaction. It noticed the compaction up to a check late (15 minutes), and the message then arrived as the next turn, after the session had resumed; the session's own resume message already names the state file. The levels still reset, so nudges come again as the context grows. `check` still reports a compaction it sees. A new test drives a watcher across a compaction and checks it sends nothing and records the reset. `track-context` `SKILL.md` `92f99529c61cba609e86de2bcbf13042cc0fe9f0a9b0e30d3394ae0b768d4579`.
+
 2026-11-28: `context-nudge` 0.1.3: `track-context` doesn't start in a session that runs buildermesh (`bmesh`) commands. bmesh already reports that session's context with advice for its role. The description says so in a "Not for" clause, and the body says so in one paragraph. Behaviour of the script is unchanged. `track-context` `SKILL.md` `e2dbcdf6e9c71dceae5da1ae0cbc7cc7747b26080c7f0479c014c8b371f0b3b0`.
 
 2026-11-28: `context-nudge` 0.1.2: prose pass on `track-context`. The description is now two sentences in a user's words, and four body lines are clearer. Behaviour is unchanged. `track-context` `SKILL.md` `47504257146541b259668964d3617c8cb9ae49d90f3ac69a14cb6073ca80232c`.

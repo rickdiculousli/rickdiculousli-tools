@@ -31,6 +31,6 @@ A message headed `context-nudge:` comes from the watcher, not the operator. Its 
 - If a step needs what this session holds, finish that step, update the state file, then compact.
 - Right before executing a finished design, run `check`. That moment is a milestone.
 
-The nudge carries the exact compact and resume messages for your harness, and your thread id. Where the session can queue into its own thread (T3 Code's `t3_thread_send`, mode `queue`), queue the `/compact` and the resume message in one step. Otherwise ask the operator to send them. After a compaction the watcher says so once. Read the state file before going on.
+The nudge carries the exact compact and resume messages for your harness, and your thread id. Where the session can queue into its own thread (T3 Code's `t3_thread_send`, mode `queue`), queue the `/compact` and the resume message in one step. Otherwise ask the operator to send them. After a compaction, read the state file before going on.
 
 When the work ends, run `stop` and delete the state file. A lesson worth keeping becomes a rule in `AGENTS.md` or a check.

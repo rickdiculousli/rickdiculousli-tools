@@ -231,6 +231,25 @@ class Watching(Base):
         self.assertIn("An automated message from the context watcher", sends[1])
         self.assertEqual(self.store.load(key)["level"], 250_000)
 
+    def test_watcher_resets_silently_after_compaction(self):
+        path = self.claude("w7", claude_line(38_000))
+        self.track()
+        key = cn.session_key("claude", "w7")
+        self.store.update(key, t3_thread="th-1", level=400_000, tokens=412_000)
+        sends = []
+
+        def sleep(_):
+            self.store.update(key, enabled=False)
+
+        with patch.object(cn, "send_t3", lambda thread, message: sends.append(message) or True), \
+                patch.object(cn, "thread_gone", lambda thread: False):
+            cn.watch(self.store, key, once=False, poll=0, sleep=sleep)
+        self.assertEqual(sends, [])
+        record = self.store.load(key)
+        self.assertEqual((record["level"], record["tokens"]), (0, 38_000))
+        code, out, _ = self.run_main("check")
+        self.assertNotIn("compacted", out)
+
     def test_exits_after_repeated_failed_sends(self):
         self.claude("w5", claude_line(260_000))
         self.track()

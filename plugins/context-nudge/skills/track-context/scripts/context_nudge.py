@@ -398,12 +398,13 @@ def advice(c: dict, level: int, record: dict) -> str:
     return f"You'll hear again at {k(min(ahead))}." if ahead else ""
 
 
-def owed(record: dict, reading) -> tuple[str, dict | None]:
+def owed(record: dict, reading, say_compaction: bool = True) -> tuple[str, dict | None]:
     """The line the session is owed for a reading and the fields to record,
-    (line, None) when nothing changes. A level above the last heard is a nudge;
-    a level below it on fewer tokens is a compaction, said once, after which the
-    levels are said again; below it on as many tokens or more is a changed
-    setting, recorded silently."""
+    (line, None) when nothing changes. A level above the last heard is a nudge.
+    A level below it on fewer tokens is a compaction, after which the levels are
+    said again; its line is only for `check`, since the watcher would deliver it
+    late and the session's own resume message already names the state file.
+    Below it on as many tokens or more is a changed setting, recorded silently."""
     if reading is None or reading == COMPACTED:
         return "", None
     tokens, window = reading
@@ -417,7 +418,7 @@ def owed(record: dict, reading) -> tuple[str, dict | None]:
         known = record.get("window") or window
         size = f"{k(tokens)} of a {k(known)} window" if known else k(tokens)
         return f"context-nudge: this session's context is {size}. {advice(c, level, record)}".strip(), new
-    if level < last_level and tokens < last_tokens:
+    if level < last_level and tokens < last_tokens and say_compaction:
         sf = record.get("state_file") or "your state file"
         return (f"context-nudge: this session compacted ({k(last_tokens)} -> {k(tokens)}); read {sf} before going on, "
                 "and set your effort for the work ahead where your harness lets a session set its own "
@@ -498,7 +499,7 @@ def watch(store: Store, key: str, once: bool, poll: float = POLL, clock=time.tim
                 if sig != seen:
                     changed = now
                 seen = sig
-                line, new = owed(record, measure(record["harness"], path))
+                line, new = owed(record, measure(record["harness"], path), say_compaction=False)
                 if new is not None:
                     if line:
                         if once:
