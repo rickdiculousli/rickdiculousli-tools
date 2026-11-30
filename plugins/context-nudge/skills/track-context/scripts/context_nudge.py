@@ -701,6 +701,7 @@ def cmd_start(args, store: Store, env) -> int:
         raise Fail("context-nudge: --deliver t3 needs T3CODE_THREAD_ID and the t3 CLI on PATH")
     t3 = bool(thread and shutil.which("t3"))
     overrides = {name: getattr(args, name) for name in DEFAULTS if getattr(args, name) is not None}
+    reading = measure(harness, path)
     with store.locked():
         record = store.load(key) or {"level": 0, "tokens": 0}
         record.pop("ended", None)
@@ -709,16 +710,21 @@ def cmd_start(args, store: Store, env) -> int:
                        "window": args.window or record.get("window"),
                        "overrides": {**(record.get("overrides") or {}), **overrides},
                        "t3_thread": thread if t3 else None, "started": time.time()})
+        c = thresholds(record, reading[1] if isinstance(reading, tuple) else None)
+        if isinstance(reading, tuple):
+            # start tells the session its context now, so the watcher's first
+            # check owes it nothing until the next level.
+            record.update(level=level_of(c, reading[0]), tokens=reading[0])
         store.save(key, record)
         # Read under the same lock the daemon holds to decide to exit, so a
         # daemon either sees this session or has already let go of its lock.
         daemon = store.daemon_pid()
     store.prune(time.time(), keep_key=key)
-    reading = measure(harness, path)
-    c = thresholds(record, reading[1] if isinstance(reading, tuple) else None)
     now = f"context {k(reading[0])}" if isinstance(reading, tuple) else "no context read yet"
     print(f"Tracking {harness} session {session[:8]} ({now}): a nudge at {k(c['nudge_from'])}; "
           f"compact at a milestone from {k(c['compact_from'])}, at the next safe point from {k(c['compact_soon'])}.")
+    if record.get("level"):
+        print(f"Now: {advice(c, record['level'], record)}")
     if not record.get("state_file"):
         print("No state file named: pass --state-file <path> so the nudges name it.")
     if t3:

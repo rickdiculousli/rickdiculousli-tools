@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "context-nudge",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Lets a long agent session track its own context: one box-wide daemon tells each attached thread its context at thresholds and how to compact and resume.",
   "author": { "name": "Rick Li" },
   "keywords": ["context", "compaction", "long-sessions", "claude", "codex", "antigravity"]

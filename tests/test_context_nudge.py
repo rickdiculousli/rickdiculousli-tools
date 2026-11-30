@@ -191,6 +191,14 @@ class WatchOnce(Base):
         self.assertIn("Tracking claude session w1 (context 100k)", out)
         self.assertIn("watch --once", out)
 
+    def test_start_says_the_current_level_so_no_watcher_repeats_it(self):
+        path = self.claude("w0", claude_line(360_000))
+        out = self.track()
+        self.assertIn("Now: Compact at your next milestone", out)
+        key = cn.session_key("claude", "w0")
+        self.assertEqual(self.store.load(key)["level"], 350_000)
+        self.assertEqual(cn.owed(self.store.load(key), cn.measure("claude", path)), ("", None))
+
     def test_watch_once_prints_first_nudge_and_records_it(self):
         path = self.claude("w2", claude_line(100_000))
         self.track()
@@ -215,9 +223,11 @@ class DaemonLoop(Base):
     """The box daemon driven in-process, with sends and the thread check faked."""
 
     def track_t3(self, session, tokens, thread):
-        self.claude(session, claude_line(tokens))
+        """Start below every level, then grow the transcript to tokens."""
+        path = self.claude(session, claude_line(100_000))
         code, _, err = self.run_main("start", "--deliver", "stdout", "--state-file", "cache/plan.md")
         self.assertEqual(code, 0, err)
+        self.append(path, claude_line(tokens, msg="m2"))
         key = cn.session_key("claude", session)
         self.store.update(key, t3_thread=thread)
         return key
@@ -367,8 +377,9 @@ class Commands(Base):
                     self.assertEqual(cn.thread_gone("x"), gone, out)
 
     def test_check_changes_nothing(self):
-        self.claude("w4", claude_line(360_000))
+        path = self.claude("w4", claude_line(100_000))
         self.track()
+        self.append(path, claude_line(360_000, msg="m2"))
         code, out, _ = self.run_main("check")
         self.assertEqual(code, 0)
         self.assertIn("context 360k (claude session w4, tracked, no watcher running): Compact at your next milestone", out)
@@ -404,14 +415,19 @@ class DetachedWatcher(Base):
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
         sent = self.root / "sent.txt"
+        transcript = self.claude("d1", claude_line(100_000))
+        grown = self.root / "grown.jsonl"
+        grown.write_text(claude_line(320_000, msg="m2") + "\n")
+        # The daemon asks whether the thread is gone right before it measures;
+        # the first ask grows the transcript, as a turn taken after start would.
         fake = bin_dir / "t3"
         fake.write_text("#!/bin/sh\n"
-                        "if [ \"$2\" = show ]; then echo '{\"thread\":{\"archived\":false}}'; exit 0; fi\n"
+                        f"if [ \"$2\" = show ]; then [ -e '{grown}' ] && cat '{grown}' >> '{transcript}' && rm '{grown}'; "
+                        "echo '{\"thread\":{\"archived\":false}}'; exit 0; fi\n"
                         f"echo \"$@\" >> '{sent}'\ncat >> '{sent}'\n")
         fake.chmod(0o755)
         self.env["PATH"] = f"{bin_dir}{os.pathsep}{self.env['PATH']}"
         self.env["T3CODE_THREAD_ID"] = "thread-7"
-        self.claude("d1", claude_line(320_000))
         env = {**os.environ, **self.env}
         env.pop("CODEX_THREAD_ID", None)
         env.pop("ANTIGRAVITY_CONVERSATION_ID", None)

@@ -175,7 +175,7 @@ rejections and flags are recorded in the project. It is `/ui-onboarding:ui-onboa
 (`/context-nudge:track-context` in Claude Code) registers the session that runs it. Claude Code,
 Codex and Antigravity name their sessions in `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` and
 `ANTIGRAVITY_CONVERSATION_ID`. The script then reads the tail of that session's transcript. It
-installs no hooks and changes no host settings. In a T3 Code thread, `start` attaches the thread
+installs no hooks and changes no host settings. `start` prints the context now and, past a threshold, its advice, so the watcher's first nudge is the next threshold's. In a T3 Code thread, `start` attaches the thread
 to the box's one daemon, starting it when none runs. The daemon sends each nudge into its thread
 with `t3 thread send`, so it arrives as the thread's next turn. In Claude Code outside T3, `watch --once` runs as a background command and exits with
 the first nudge owed. Elsewhere the session runs `check` at milestones. By default there are three nudges:
