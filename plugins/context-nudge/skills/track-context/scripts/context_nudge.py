@@ -2,13 +2,15 @@
 """Tell a long agent session its context, and when and how to compact.
 
 `start` registers the session this command runs in (Claude Code, Codex or
-Antigravity, named by the harness's session environment variable) and, in a
-T3 Code thread, starts a detached watcher that sends each nudge into the
-thread with `t3 thread send`. `watch --once` is the same watcher for a harness
-that reports a background command's exit (Claude Code): it prints the first
-nudge owed and exits. `check` prints the context now and changes nothing.
-`stop` ends tracking. The reader is silent, never wrong: a transcript it can't
-read measures nothing.
+Antigravity, named by the harness's session environment variable). In a T3
+Code thread it attaches the session to the box's daemon, starting the daemon
+when none runs: one detached process that watches every registered thread and
+sends each nudge into it with `t3 thread send`. The daemon exits once no
+tracked thread has taken a turn for IDLE_EXIT. `watch --once` serves a harness
+that reports a background command's exit (Claude Code outside T3): it prints
+the first nudge owed and exits. `check` prints the context now and changes
+nothing, `status` shows the daemon and its sessions, and `stop` ends tracking.
+The reader is silent, never wrong: a transcript it can't read measures nothing.
 """
 
 from __future__ import annotations
@@ -34,8 +36,9 @@ SCRIPT = Path(__file__).resolve()
 DEFAULTS = {"nudge_from": 250_000, "compact_from": 350_000, "compact_soon": 450_000}
 REFERENCE_WINDOW = 1_000_000
 POLL = 15 * 60.0  # seconds between checks; a failed send is retried at the next one
-IDLE_EXIT = 6 * 3600  # a watcher exits after its transcript is unchanged this long
-MAX_FAILED_SENDS = 3  # a watcher exits after this many failed sends in a row
+SLICE = 30.0  # the daemon looks this often for a newly attached session and checks it at once
+IDLE_EXIT = 6 * 3600  # the daemon exits once no tracked thread's transcript has changed this long
+MAX_FAILED_SENDS = 3  # a session is dropped after this many failed sends in a row
 KEEP = 7 * 86400  # session records unchanged this long are pruned at the next start
 TAIL_FIRST, TAIL_MAX = 64 << 10, 16 << 20
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
@@ -81,8 +84,11 @@ def _lock(handle, blocking: bool) -> bool:
 
 
 class Store:
-    """Session records `sessions/<key>.json`, each watcher's `<key>.lock`, and
-    the root `state.lock` that every short read-modify-write holds."""
+    """Session records `sessions/<key>.json`; `<key>.lock`, held by whichever
+    process serves that session (the daemon, a `watch --once`, or a watcher
+    from an earlier version still running); the daemon's `daemon.lock` and
+    `daemon.json`; and the root `state.lock` that every short read-modify-write
+    holds."""
 
     def __init__(self, root: Path):
         self.root = root
@@ -111,7 +117,13 @@ class Store:
         return data if isinstance(data, dict) else None
 
     def save(self, key: str, record: dict) -> None:
-        path = self.path(key)
+        self._write(self.path(key), record)
+
+    def save_file(self, name: str, data: dict) -> None:
+        self._write(self.root / name, data)
+
+    @staticmethod
+    def _write(path: Path, record: dict) -> None:
         tmp = path.with_name(f".{path.name}.{os.getpid()}")
         tmp.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
         os.replace(tmp, path)
@@ -126,15 +138,60 @@ class Store:
             self.save(key, record)
             return record
 
-    def claim(self, key: str):
+    @staticmethod
+    def _try(path: Path):
+        handle = open(path, "a+")
+        if _lock(handle, False):
+            return handle
+        handle.close()
+        return None
+
+    def claim(self, key: str, **fields):
         """The watcher lock for key, held open, or None when a watcher holds it.
-        Taken under state.lock so pruning can't remove it between open and lock."""
+        Taken under state.lock so pruning can't remove it between open and lock,
+        and fields (the holder's pid and mode) are written into a live record in
+        the same transaction, so a held lock never pairs with a stale pid."""
         with self.locked():
-            handle = open(self.path(key, ".lock"), "a+")
-            if _lock(handle, False):
-                return handle
+            handle = self._try(self.path(key, ".lock"))
+            if handle is not None and fields:
+                record = self.load(key)
+                if record is not None:
+                    record.update(fields)
+                    self.save(key, record)
+            return handle
+
+    def claim_daemon(self, pid: int, now: float):
+        """The daemon lock, held open, or None when a daemon runs. Its pid is
+        written in the same transaction, so a held lock always names its holder."""
+        with self.locked():
+            handle = self._try(self.root / "daemon.lock")
+            if handle is not None:
+                self.save_file("daemon.json", {"pid": pid, "started": now})
+            return handle
+
+    def daemon_pid(self) -> int | None:
+        """The running daemon's pid, or None when none runs. Call under state.lock:
+        the daemon releases its lock only while holding state.lock."""
+        handle = self._try(self.root / "daemon.lock")
+        if handle is not None:
             handle.close()
             return None
+        try:
+            return int(json.loads((self.root / "daemon.json").read_text(encoding="utf-8"))["pid"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return -1
+
+    def records(self) -> dict:
+        out = {}
+        for path in sorted(self.dir.glob("*.json")):
+            record = self.load(path.stem)
+            if record is not None:
+                out[path.stem] = record
+        return out
+
+    def live(self) -> dict:
+        """The enabled sessions the daemon serves: those in a T3 thread."""
+        return {key: r for key, r in self.records().items() if r.get("enabled") and r.get("t3_thread")}
 
     def watching(self, key: str) -> bool:
         handle = self.claim(key)
@@ -426,8 +483,8 @@ def owed(record: dict, reading, say_compaction: bool = True) -> tuple[str, dict 
 
 def framed(line: str, record: dict) -> str:
     """A nudge as sent into a thread, where it arrives as a turn of its own."""
-    return (f"{line}\n\n(An automated message from the context watcher this thread started, not from the operator. "
-            f"Stop it with `python3 \"{SCRIPT}\" stop`.)")
+    return (f"{line}\n\n(An automated message from this box's context-nudge daemon, which this thread attached to; "
+            f"not from the operator. Stop it for this thread with `python3 \"{SCRIPT}\" stop`.)")
 
 
 # --- delivering --------------------------------------------------------------
@@ -468,68 +525,156 @@ def thread_gone(thread: str) -> bool:
     return bool(info.get("archived") or info.get("settled"))
 
 
-def watch(store: Store, key: str, once: bool, poll: float = POLL, clock=time.time, sleep=time.sleep) -> int:
-    handle = store.claim(key)
+def watch_once(store: Store, key: str, poll: float = POLL, clock=time.time, sleep=time.sleep) -> int:
+    """Print the first nudge owed to a session outside T3 and exit."""
+    handle = store.claim(key, watcher_pid=os.getpid(), watcher_mode="once")
     if handle is None:
         print("context-nudge: a watcher already runs for this session")
         return 0
     with handle:
-        record = store.load(key)
-        if record is None:
+        if store.load(key) is None:
             raise Fail("context-nudge: this session isn't tracked; run start first")
-        store.update(key, watcher_pid=os.getpid(), watcher_mode="once" if once else "t3")
-        path = Path(record["transcript"])
-        seen, changed, failed = None, clock(), 0
+        seen, changed = None, clock()
         while True:
             record = store.load(key)
             if record is None or not record.get("enabled"):
                 return 0
-            if not once and thread_gone(record["t3_thread"]):
-                print(f"context-nudge: T3 thread {record['t3_thread']} is archived, settled or deleted; exiting")
-                return 0
-            now = clock()
-            try:
-                st = path.stat()
-                sig = (st.st_size, st.st_mtime_ns)
-            except OSError:
-                sig = None
-            if sig is not None and (sig != seen or failed):
-                if sig != seen:
-                    changed = now
-                seen = sig
+            path, now = Path(record["transcript"]), clock()
+            sig = _signature(path)
+            if sig is not None and sig != seen:
+                seen, changed = sig, now
                 line, new = owed(record, measure(record["harness"], path), say_compaction=False)
                 if new is not None:
                     if line:
-                        if once:
-                            print(line, flush=True)
-                            delivered = True
-                        else:
-                            delivered = send_t3(record["t3_thread"], framed(line, record))
-                        if not delivered:
-                            failed += 1
-                            if failed >= MAX_FAILED_SENDS:
-                                print(f"context-nudge: {failed} sends failed in a row; exiting")
-                                return 1
-                            sleep(poll)
-                            continue
-                        failed = 0
+                        print(line, flush=True)
                     store.update(key, **new)
-                    if line and once:
+                    if line:
                         return 0
             elif now - changed > IDLE_EXIT:
                 return 0
             sleep(poll)
 
 
-def spawn_watcher(store: Store, key: str) -> int:
-    log = open(store.path(key, ".log"), "w", encoding="utf-8")
+def _signature(path: Path):
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return st.st_size, st.st_mtime_ns
+
+
+def last_active(records: dict) -> float | None:
+    """When a tracked thread last took a turn: its transcript's newest write, or
+    its registration when later. None with no tracked thread."""
+    times = []
+    for record in records.values():
+        try:
+            mtime = Path(record["transcript"]).stat().st_mtime
+        except (OSError, KeyError, TypeError):
+            mtime = 0.0
+        times.append(max(mtime, record.get("started") or 0.0))
+    return max(times) if times else None
+
+
+class Daemon:
+    """The box's one watcher of T3 threads. It serves each live session whose
+    `<key>.lock` it can take, so a watcher of an earlier version keeps its
+    session until it exits, and then the daemon picks the session up."""
+
+    def __init__(self, store: Store, clock=time.time):
+        self.store, self.clock = store, clock
+        self.held: dict = {}  # key -> the session's lock handle
+        self.seen: dict = {}  # key -> transcript signature last measured
+        self.failed: dict = {}  # key -> sends failed in a row
+
+    def drop(self, key: str, why: str = "") -> None:
+        if why:
+            self.store.update(key, enabled=False, ended=why)
+            print(f"context-nudge: dropped session {key[:8]}: {why}", flush=True)
+        handle = self.held.pop(key, None)
+        if handle is not None:
+            handle.close()
+        self.seen.pop(key, None)
+        self.failed.pop(key, None)
+
+    def take(self, key: str) -> bool:
+        if key in self.held:
+            return True
+        handle = self.store.claim(key, watcher_pid=None, watcher_mode="daemon")
+        if handle is None:
+            return False
+        self.held[key] = handle
+        return True
+
+    def tick(self, key: str, record: dict) -> None:
+        thread = record["t3_thread"]
+        if thread_gone(thread):
+            self.drop(key, f"T3 thread {thread} is archived, settled or deleted")
+            return
+        path = Path(record["transcript"])
+        sig = _signature(path)
+        if sig is None or (sig == self.seen.get(key) and not self.failed.get(key)):
+            self.seen.setdefault(key, sig)
+            return
+        self.seen[key] = sig
+        line, new = owed(record, measure(record["harness"], path), say_compaction=False)
+        if new is None:
+            return
+        if line:
+            if not send_t3(thread, framed(line, record)):
+                self.failed[key] = self.failed.get(key, 0) + 1
+                if self.failed[key] >= MAX_FAILED_SENDS:
+                    self.drop(key, f"{self.failed[key]} sends failed in a row")
+                return
+            self.failed.pop(key, None)
+        self.store.update(key, **new)
+
+    def run(self, poll: float = POLL, slice_: float = SLICE, sleep=time.sleep) -> int:
+        lock = self.store.claim_daemon(os.getpid(), self.clock())
+        if lock is None:
+            print("context-nudge: a daemon already runs on this box")
+            return 0
+        with contextlib.suppress(OSError, ValueError):
+            os.ftruncate(sys.stdout.fileno(), 0)
+        print(f"context-nudge: daemon {os.getpid()} started", flush=True)
+        next_full = 0.0
+        try:
+            while True:
+                now = self.clock()
+                live = self.store.live()
+                for key in [k for k in self.held if k not in live]:
+                    self.drop(key)
+                full = now >= next_full
+                for key, record in live.items():
+                    if (full or key not in self.seen) and self.take(key):
+                        self.tick(key, record)
+                if full:
+                    next_full = now + poll
+                with self.store.locked():
+                    last = last_active(self.store.live())
+                    if last is None or self.clock() - last > IDLE_EXIT:
+                        why = "no tracked thread" if last is None else "no tracked thread took a turn in the idle limit"
+                        print(f"context-nudge: {why}; exiting", flush=True)
+                        for key in list(self.held):
+                            self.drop(key)
+                        lock.close()
+                        return 0
+                sleep(slice_)
+        finally:
+            for key in list(self.held):
+                self.drop(key)
+            lock.close()
+
+
+def spawn_daemon(store: Store) -> int:
+    log = open(store.root / "daemon.log", "a", encoding="utf-8")
     kwargs = {"stdin": subprocess.DEVNULL, "stdout": log, "stderr": subprocess.STDOUT, "close_fds": True}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kwargs["start_new_session"] = True
     with log:
-        child = subprocess.Popen([sys.executable, str(SCRIPT), "watch", "--key", key], **kwargs)
+        child = subprocess.Popen([sys.executable, str(SCRIPT), "daemon"], **kwargs)
     return child.pid
 
 
@@ -544,6 +689,10 @@ def resolve(args, env) -> tuple[str, str, Path]:
     return found
 
 
+def _pid(pid: int) -> str:
+    return str(pid) if pid > 0 else "pid unknown"
+
+
 def cmd_start(args, store: Store, env) -> int:
     harness, session, path = resolve(args, env)
     key = session_key(harness, session)
@@ -554,12 +703,16 @@ def cmd_start(args, store: Store, env) -> int:
     overrides = {name: getattr(args, name) for name in DEFAULTS if getattr(args, name) is not None}
     with store.locked():
         record = store.load(key) or {"level": 0, "tokens": 0}
+        record.pop("ended", None)
         record.update({"harness": harness, "session": session, "transcript": str(path), "enabled": True,
                        "state_file": args.state_file or record.get("state_file"),
                        "window": args.window or record.get("window"),
                        "overrides": {**(record.get("overrides") or {}), **overrides},
                        "t3_thread": thread if t3 else None, "started": time.time()})
         store.save(key, record)
+        # Read under the same lock the daemon holds to decide to exit, so a
+        # daemon either sees this session or has already let go of its lock.
+        daemon = store.daemon_pid()
     store.prune(time.time(), keep_key=key)
     reading = measure(harness, path)
     c = thresholds(record, reading[1] if isinstance(reading, tuple) else None)
@@ -569,11 +722,13 @@ def cmd_start(args, store: Store, env) -> int:
     if not record.get("state_file"):
         print("No state file named: pass --state-file <path> so the nudges name it.")
     if t3:
-        if store.watching(key):
-            print(f"A watcher already sends nudges into T3 thread {thread}.")
+        if daemon is None:
+            daemon = spawn_daemon(store)
+            print(f"Started this box's context-nudge daemon ({daemon}).", end=" ")
         else:
-            pid = spawn_watcher(store, key)
-            print(f"Watcher {pid} sends each nudge into T3 thread {thread} as its next turn.")
+            print(f"Attached to this box's context-nudge daemon ({_pid(daemon)}).", end=" ")
+        print(f"It sends each nudge into T3 thread {thread} as its next turn, and exits once no tracked "
+              f"thread has taken a turn for {IDLE_EXIT // 3600} hours; run start again after that.")
     elif harness == "claude":
         print(f"Start the watcher as a background command (Bash run_in_background): python3 \"{SCRIPT}\" watch --once. "
               "It exits with the first nudge owed; act on it, then start it again.")
@@ -593,11 +748,15 @@ def tracked(args, store: Store, env) -> tuple[str, dict]:
 
 
 def cmd_watch(args, store: Store, env) -> int:
-    key = args.key or tracked(args, store, env)[0]
-    record = store.load(key) or {}
-    if not args.once and not record.get("t3_thread"):
-        raise Fail("context-nudge: this session has no T3 thread to send into; run watch --once instead")
-    return watch(store, key, once=args.once)
+    if not args.once:
+        # An earlier version's start spawns `watch --key <key>` for a T3 thread;
+        # the daemon now serves those.
+        return Daemon(store).run()
+    return watch_once(store, args.key or tracked(args, store, env)[0])
+
+
+def cmd_daemon(args, store: Store, env) -> int:
+    return Daemon(store).run()
 
 
 def cmd_check(args, store: Store, env) -> int:
@@ -633,17 +792,62 @@ def cmd_check(args, store: Store, env) -> int:
     return 0
 
 
-def cmd_stop(args, store: Store, env) -> int:
-    key, _ = tracked(args, store, env)
-    record = store.update(key, enabled=False) or {}
-    if store.watching(key) and record.get("watcher_pid"):
-        # The lock is held, so the recorded pid is the live watcher's.
-        with contextlib.suppress(OSError):
-            os.kill(record["watcher_pid"], signal.SIGTERM)
-    deadline = time.time() + 5
-    while store.watching(key) and time.time() < deadline:
+def _until(done, seconds: float = 5.0) -> bool:
+    deadline = time.time() + seconds
+    while not done() and time.time() < deadline:
         time.sleep(0.2)
-    print("Stopped tracking this session." + (" The watcher hasn't exited yet." if store.watching(key) else ""))
+    return done()
+
+
+def cmd_stop(args, store: Store, env) -> int:
+    keys = None if args.all else [tracked(args, store, env)[0]]
+    with store.locked():
+        records = store.records()
+        keys = [key for key, r in records.items() if r.get("enabled")] if keys is None else keys
+        for key in keys:
+            records[key]["enabled"] = False
+            store.save(key, records[key])
+        remaining = any(r.get("enabled") and r.get("t3_thread") for r in records.values())
+        daemon = store.daemon_pid()
+        if not remaining and daemon and daemon > 0:
+            # Under state.lock, so no start can attach to the daemon between
+            # this check and the signal.
+            with contextlib.suppress(OSError):
+                os.kill(daemon, signal.SIGTERM)
+    for key in keys:
+        record = records.get(key) or {}
+        # A `watch --once` or an earlier version's watcher records its pid and
+        # holds the session's lock; the daemon records none.
+        if record.get("watcher_pid") and record.get("watcher_mode") != "daemon" and store.watching(key):
+            with contextlib.suppress(OSError):
+                os.kill(record["watcher_pid"], signal.SIGTERM)
+    def daemon_gone():
+        with store.locked():
+            return store.daemon_pid() is None
+    what = "Stopped tracking this session." if not args.all else f"Stopped tracking {len(keys)} sessions."
+    if not remaining and daemon:
+        what += " The daemon had no other session and stopped." if _until(daemon_gone) else " The daemon hasn't exited yet."
+    print(what)
+    return 0
+
+
+def cmd_status(args, store: Store, env) -> int:
+    with store.locked():
+        daemon = store.daemon_pid()
+        live = store.live()
+    last = last_active(live)
+    if daemon:
+        left = max(0, int(IDLE_EXIT - (time.time() - last))) if last else 0
+        print(f"Daemon ({_pid(daemon)}) runs; it exits in {left // 3600}h{left % 3600 // 60:02d}m "
+              "unless a tracked thread takes a turn.")
+    else:
+        print("No daemon runs on this box.")
+    for key, r in live.items():
+        served = r.get("watcher_mode") if store.watching(key) else "waiting for the daemon's next check"
+        print(f"  {r.get('harness')} {str(r.get('session'))[:8]}  thread {r['t3_thread']}  "
+              f"last heard {k(r.get('tokens') or 0)}  state file {r.get('state_file') or '-'}  ({served})")
+    if not live:
+        print("No T3 thread is tracked.")
     return 0
 
 
@@ -651,7 +855,7 @@ def main(argv=None, env=None) -> int:
     env = dict(os.environ) if env is None else env
     parser = argparse.ArgumentParser(prog="context_nudge.py", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("start", "watch", "check", "stop"):
+    for name in ("start", "watch", "check", "stop", "status", "daemon"):
         p = sub.add_parser(name)
         p.add_argument("--harness", choices=tuple(HARNESSES))
         p.add_argument("--transcript", help="the session's transcript, when its harness names no session")
@@ -666,10 +870,13 @@ def main(argv=None, env=None) -> int:
             p.add_argument("--key", help=argparse.SUPPRESS)
         if name == "check":
             p.add_argument("--json", action="store_true")
+        if name == "stop":
+            p.add_argument("--all", action="store_true", help="stop tracking every session on this box, and the daemon")
     args = parser.parse_args(argv)
     try:
         store = Store(state_root(env))
-        return {"start": cmd_start, "watch": cmd_watch, "check": cmd_check, "stop": cmd_stop}[args.command](args, store, env)
+        return {"start": cmd_start, "watch": cmd_watch, "check": cmd_check, "stop": cmd_stop,
+                "status": cmd_status, "daemon": cmd_daemon}[args.command](args, store, env)
     except Fail as error:
         print(error, file=sys.stderr)
         return 2

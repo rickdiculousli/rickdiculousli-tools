@@ -48,7 +48,7 @@ See [verification evidence and scope](docs/verification.md).
 | `skill-shaper` | `skill-shaper` skill: creates a new agent skill or reshapes one that triggers on the wrong requests, adapted from upstream |
 | `hillclimb` | `hillclimb` skill: improves a piece of work round by round until fresh LLM judges, one per aspect, score each chosen aspect at its target out of 10 |
 | `ui-onboarding` | `ui-onboarding` skill: explores a project and the available design skills, evaluates each against it, and installs the best two or three as project skills |
-| `context-nudge` | `track-context` skill: a per-session watcher tells a long Claude Code, Codex or Antigravity session its context at thresholds, and how to compact and resume |
+| `context-nudge` | `track-context` skill: a box-wide watcher tells a long Claude Code, Codex or Antigravity session its context at thresholds, and how to compact and resume |
 | `weed-audit` | `weed-audit` skill: read-only audit of an autonomous run or large diff for weeds—unilateral ironclad rules, hard refusals, silent filters, and self-locking tests replicated without user sign-off |
 
 ## Visual audit reports
@@ -175,9 +175,9 @@ rejections and flags are recorded in the project. It is `/ui-onboarding:ui-onboa
 (`/context-nudge:track-context` in Claude Code) registers the session that runs it. Claude Code,
 Codex and Antigravity name their sessions in `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` and
 `ANTIGRAVITY_CONVERSATION_ID`. The script then reads the tail of that session's transcript. It
-installs no hooks and changes no host settings. In a T3 Code thread, `start` launches a detached
-watcher that sends each nudge into the thread with `t3 thread send`, so it arrives as the thread's
-next turn. In Claude Code outside T3, `watch --once` runs as a background command and exits with
+installs no hooks and changes no host settings. In a T3 Code thread, `start` attaches the thread
+to the box's one daemon, starting it when none runs. The daemon sends each nudge into its thread
+with `t3 thread send`, so it arrives as the thread's next turn. In Claude Code outside T3, `watch --once` runs as a background command and exits with
 the first nudge owed. Elsewhere the session runs `check` at milestones. By default there are three nudges:
 at 250k tokens, compact only if the earlier context is detached from the work ahead; at 350k,
 compact at a milestone; at 450k, compact at the next safe point. Those numbers assume a 1M-token window, and a known smaller window
@@ -186,12 +186,18 @@ scales them. Each nudge names the session's state file and how its harness compa
 ```sh
 python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py start --state-file cache/plan.md
 python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py check   # context now; changes nothing
-python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py stop
+python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py status  # the daemon and the threads it watches
+python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py stop    # this session; --all for every session and the daemon
 ```
 
 Session records live in `${XDG_STATE_HOME:-~/.local/state}/rickdiculousli-tools/context-nudge/sessions/`.
 A record unchanged for seven days, with no watcher holding its lock, is removed at the next `start`.
-A watcher checks every 15 minutes. It exits on `stop`, when its T3 thread is archived, settled or deleted, after three failed sends in a row, or after its transcript has been unchanged for six hours.
+The daemon (`daemon.lock`, `daemon.json` and `daemon.log` beside them) checks every attached thread
+every 15 minutes, and a newly attached one within 30 seconds. It drops a thread on `stop`, when the
+thread is archived, settled or deleted, or after three failed sends to it in a row. It exits once no
+attached thread has taken a turn for six hours, or when its last thread is stopped. It serves a
+session only while it holds that session's lock, so a watcher started by an earlier version keeps
+its session until it exits, and the daemon takes the session over within 30 seconds.
 
 ## Weed audit
 

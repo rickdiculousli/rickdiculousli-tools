@@ -5,7 +5,7 @@ description: Tracks this session's context size and tells it, at set thresholds,
 
 # Track context
 
-A session can't see its own context, so it runs long past where it should have compacted, or compacts mid-investigation and loses the thread. This skill starts a watcher that reads the session's own transcript and tells it when to compact.
+A session can't see its own context, so it runs long past where it should have compacted, or compacts mid-investigation and loses the thread. This skill has a watcher read the session's own transcript and tell it when to compact.
 
 Don't start it in a session that runs buildermesh (`bmesh`) commands, such as a lead, executor, coordinator or round engineer. bmesh already tells that session its context and gives the advice for its role, and a second watcher would repeat or contradict it.
 
@@ -16,11 +16,11 @@ Don't start it in a session that runs buildermesh (`bmesh`) commands, such as a 
 1. Pick a **state file**: a Markdown file in the repo's gitignored scratch dir (`cache/` or similar), or somewhere else that outlives the session. Never a temp dir, and never committed. Write the plan into it now: the order, what's in flight, what's next, open questions, lessons. Update it at each milestone.
 2. Run `<script> start --state-file <path>`. Add `--window <tokens>` when your context window isn't 1M and your harness doesn't report it (Codex reports it; Claude Code and Antigravity don't). Leave it out when you don't know it. The defaults are one nudge at each of three points: at 250k, compact only if the earlier context is completely detached from the work at hand and after it; at 350k, compact at a milestone; at 450k, compact at the next safe point. A known window of another size scales them. `--nudge-from`, `--compact-from` and `--compact-soon` set them in tokens; `--nudge-from 0` silences the nudges.
 3. Do what `start` prints. It prints the one of these that applies:
-   - **In a T3 Code thread** (any provider), it starts a detached watcher that checks every 15 minutes. Each nudge arrives as the thread's next turn. The watcher exits when the thread is archived, settled or deleted, or after six hours with no activity. A thread that resumes after that runs `start` again.
+   - **In a T3 Code thread** (any provider), it attaches the thread to the box's one daemon, starting the daemon when none runs. The daemon checks every attached thread every 15 minutes, and each nudge arrives as the thread's next turn. It drops a thread that is archived, settled or deleted or that three sends in a row failed to reach, and exits once no attached thread has taken a turn for six hours. A thread that resumes after that runs `start` again.
    - **In Claude Code outside T3**, run `<script> watch --once` as a background command (Bash `run_in_background`). It exits with the first nudge owed, which reaches you as the task's output. Act on it, then start it again, until `stop`.
    - **Anywhere else**, run `<script> check` at each milestone.
 
-`<script> check` prints the context now and is read-only. `<script> stop` ends tracking.
+`<script> check` prints the context now and is read-only. `<script> status` shows the daemon, when it will exit, and the threads it watches. `<script> stop` ends tracking for this session; `stop --all` ends it for every session on the box and stops the daemon.
 
 ## On a nudge
 

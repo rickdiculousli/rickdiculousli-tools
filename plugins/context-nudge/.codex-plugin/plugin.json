@@ -1,7 +1,7 @@
 {
   "name": "context-nudge",
-  "version": "0.1.6",
-  "description": "Lets a long agent session track its own context: a per-session watcher tells the thread its context at thresholds and how to compact and resume.",
+  "version": "0.2.0",
+  "description": "Lets a long agent session track its own context: one box-wide daemon tells each attached thread its context at thresholds and how to compact and resume.",
   "author": {
     "name": "Rick Li"
   },

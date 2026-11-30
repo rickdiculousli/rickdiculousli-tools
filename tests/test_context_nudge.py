@@ -59,6 +59,11 @@ class Base(unittest.TestCase):
         with open(path, "a") as handle:
             handle.write("".join(line + "\n" for line in lines))
 
+    def track(self, *extra):
+        code, out, err = self.run_main("start", "--deliver", "stdout", "--state-file", "cache/plan.md", *extra)
+        self.assertEqual(code, 0, err)
+        return out
+
     def run_main(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
@@ -179,12 +184,7 @@ class Owed(Base):
         self.assertEqual(cn.owed(record, (900_000, None)), ("", None))
 
 
-class Watching(Base):
-    def track(self, *extra):
-        code, out, err = self.run_main("start", "--deliver", "stdout", "--state-file", "cache/plan.md", *extra)
-        self.assertEqual(code, 0, err)
-        return out
-
+class WatchOnce(Base):
     def test_start_without_t3_points_claude_at_watch_once(self):
         self.claude("w1", claude_line(100_000))
         out = self.track()
@@ -206,71 +206,153 @@ class Watching(Base):
 
         out = io.StringIO()
         with redirect_stdout(out):
-            self.assertEqual(cn.watch(self.store, key, once=True, poll=0, sleep=sleep), 0)
+            self.assertEqual(cn.watch_once(self.store, key, poll=0, sleep=sleep), 0)
         self.assertIn("context is 355k. Compact at your next milestone", out.getvalue())
         self.assertEqual(self.store.load(key)["level"], 350_000)
 
+
+class DaemonLoop(Base):
+    """The box daemon driven in-process, with sends and the thread check faked."""
+
+    def track_t3(self, session, tokens, thread):
+        self.claude(session, claude_line(tokens))
+        code, _, err = self.run_main("start", "--deliver", "stdout", "--state-file", "cache/plan.md")
+        self.assertEqual(code, 0, err)
+        key = cn.session_key("claude", session)
+        self.store.update(key, t3_thread=thread)
+        return key
+
+    def run_daemon(self, sleep, send=None, gone=lambda thread: False, clock=time.time):
+        sends = []
+        send = send or (lambda thread, message: sends.append((thread, message)) or True)
+        with patch.object(cn, "send_t3", send), patch.object(cn, "thread_gone", gone), \
+                redirect_stdout(io.StringIO()) as out:
+            code = cn.Daemon(self.store, clock=clock).run(poll=0, slice_=0, sleep=sleep)
+        return code, sends, out.getvalue()
+
+    def stop_after(self, n):
+        ticks = iter(range(10_000))
+
+        def sleep(_):
+            if next(ticks) >= n:
+                for key, record in self.store.records().items():
+                    self.store.update(key, enabled=False)
+        return sleep
+
+    def test_serves_every_attached_thread_and_exits_with_none_left(self):
+        a = self.track_t3("a1", 260_000, "th-a")
+        b = self.track_t3("b1", 360_000, "th-b")
+        code, sends, out = self.run_daemon(self.stop_after(1))
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(t for t, _ in sends), ["th-a", "th-b"])
+        self.assertTrue(all("this box's context-nudge daemon" in m for _, m in sends))
+        self.assertEqual((self.store.load(a)["level"], self.store.load(b)["level"]), (250_000, 350_000))
+        self.assertIn("no tracked thread; exiting", out)
+        released = self.store.claim_daemon(1, 0)
+        self.assertIsNotNone(released)
+        released.close()
+
     def test_failed_send_is_retried_not_recorded(self):
-        path = self.claude("w3", claude_line(260_000))
-        self.track()
-        key = cn.session_key("claude", "w3")
-        self.store.update(key, t3_thread="th-1")
+        key = self.track_t3("w3", 260_000, "th-1")
         sends = []
 
         def send(thread, message):
             sends.append(message)
             return len(sends) > 1
 
-        def sleep(_):
-            if len(sends) == 2:
-                self.store.update(key, enabled=False)
-
-        with patch.object(cn, "send_t3", send), patch.object(cn, "thread_gone", lambda thread: False):
-            self.assertEqual(cn.watch(self.store, key, once=False, poll=0, sleep=sleep), 0)
+        self.run_daemon(self.stop_after(2), send=send)
         self.assertEqual(len(sends), 2)
-        self.assertIn("An automated message from the context watcher", sends[1])
         self.assertEqual(self.store.load(key)["level"], 250_000)
 
-    def test_watcher_resets_silently_after_compaction(self):
-        path = self.claude("w7", claude_line(38_000))
-        self.track()
-        key = cn.session_key("claude", "w7")
-        self.store.update(key, t3_thread="th-1", level=400_000, tokens=412_000)
+    def test_drops_a_session_after_repeated_failed_sends(self):
+        key = self.track_t3("w5", 260_000, "th-1")
         sends = []
+        self.run_daemon(self.stop_after(10), send=lambda thread, message: sends.append(message) and False)
+        self.assertEqual(len(sends), cn.MAX_FAILED_SENDS)
+        record = self.store.load(key)
+        self.assertEqual((record["level"], record["enabled"]), (0, False))
+        self.assertIn("sends failed in a row", record["ended"])
 
-        def sleep(_):
-            self.store.update(key, enabled=False)
+    def test_drops_a_gone_thread(self):
+        key = self.track_t3("w6", 260_000, "th-1")
+        code, sends, out = self.run_daemon(self.stop_after(10), gone=lambda thread: True)
+        self.assertEqual(sends, [])
+        self.assertIn("archived, settled or deleted", out)
+        self.assertFalse(self.store.load(key)["enabled"])
 
-        with patch.object(cn, "send_t3", lambda thread, message: sends.append(message) or True), \
-                patch.object(cn, "thread_gone", lambda thread: False):
-            cn.watch(self.store, key, once=False, poll=0, sleep=sleep)
+    def test_resets_silently_after_compaction(self):
+        key = self.track_t3("w7", 38_000, "th-1")
+        self.store.update(key, level=400_000, tokens=412_000)
+        _, sends, _ = self.run_daemon(self.stop_after(1))
         self.assertEqual(sends, [])
         record = self.store.load(key)
         self.assertEqual((record["level"], record["tokens"]), (0, 38_000))
-        code, out, _ = self.run_main("check")
-        self.assertNotIn("compacted", out)
 
-    def test_exits_after_repeated_failed_sends(self):
-        self.claude("w5", claude_line(260_000))
-        self.track()
-        key = cn.session_key("claude", "w5")
-        self.store.update(key, t3_thread="th-1")
+    def test_leaves_a_session_to_an_earlier_watcher_then_takes_it_over(self):
+        key = self.track_t3("w8", 260_000, "th-1")
+        old = self.store.claim(key)  # an earlier version's watcher, still running
+        ticks = iter(range(10_000))
+
+        def sleep(_):
+            n = next(ticks)
+            if n == 2:
+                self.assertEqual(sends, [])
+                old.close()
+            if n == 4:
+                self.store.update(key, enabled=False)
+
         sends = []
-        with patch.object(cn, "send_t3", lambda thread, message: sends.append(message) and False), \
-                patch.object(cn, "thread_gone", lambda thread: False), redirect_stdout(io.StringIO()):
-            self.assertEqual(cn.watch(self.store, key, once=False, poll=0, sleep=lambda _: None), 1)
-        self.assertEqual(len(sends), cn.MAX_FAILED_SENDS)
-        self.assertEqual(self.store.load(key)["level"], 0)
+        self.run_daemon(sleep, send=lambda thread, message: sends.append(message) or True)
+        self.assertEqual(len(sends), 1)
+        self.assertEqual(self.store.load(key)["watcher_mode"], "daemon")
 
-    def test_exits_when_thread_is_gone(self):
-        self.claude("w6", claude_line(260_000))
-        self.track()
-        key = cn.session_key("claude", "w6")
-        self.store.update(key, t3_thread="th-1")
-        with patch.object(cn, "send_t3", lambda thread, message: self.fail("sent into a gone thread")), \
-                patch.object(cn, "thread_gone", lambda thread: True), redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(cn.watch(self.store, key, once=False, poll=0, sleep=lambda _: None), 0)
-        self.assertIn("archived, settled or deleted", out.getvalue())
+    def test_exits_when_no_thread_took_a_turn_in_the_idle_limit(self):
+        self.track_t3("w9", 100_000, "th-1")
+        later = time.time() + cn.IDLE_EXIT + 60
+        code, _, out = self.run_daemon(lambda _: self.fail("slept past the idle limit"), clock=lambda: later)
+        self.assertEqual(code, 0)
+        self.assertIn("idle limit; exiting", out)
+
+    def test_activity_in_any_thread_keeps_it_up(self):
+        stale = self.track_t3("x1", 100_000, "th-1")
+        self.track_t3("x2", 100_000, "th-2")
+        past = time.time() - cn.IDLE_EXIT - 60
+        os.utime(self.store.load(stale)["transcript"], (past, past))
+        self.store.update(stale, started=past)
+        self.assertGreater(cn.last_active(self.store.live()), time.time() - 60)
+
+    def test_start_attaches_to_a_running_daemon(self):
+        held = self.store.claim_daemon(4242, time.time())
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "t3").write_text("#!/bin/sh\n")
+        (bin_dir / "t3").chmod(0o755)
+        self.env["PATH"] = str(bin_dir)
+        self.env["T3CODE_THREAD_ID"] = "th-5"
+        self.claude("y1", claude_line(100_000))
+        try:
+            with patch.object(cn, "spawn_daemon", lambda store: self.fail("spawned a second daemon")):
+                code, out, err = self.run_main("start", "--state-file", "cache/plan.md")
+        finally:
+            held.close()
+        self.assertEqual(code, 0, err)
+        self.assertIn("Attached to this box's context-nudge daemon (4242)", out)
+        self.assertEqual(self.store.load(cn.session_key("claude", "y1"))["t3_thread"], "th-5")
+
+    def test_an_earlier_versions_watcher_spawn_runs_the_daemon(self):
+        with patch.object(cn.Daemon, "run", lambda daemon: 7):
+            self.assertEqual(self.run_main("watch", "--key", "0" * 32)[0], 7)
+
+    def test_stop_all_disables_every_session(self):
+        a = self.track_t3("z1", 100_000, "th-1")
+        b = self.track_t3("z2", 100_000, "th-2")
+        code, out, _ = self.run_main("stop", "--all")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip(), "Stopped tracking 2 sessions.")
+        self.assertFalse(self.store.load(a)["enabled"] or self.store.load(b)["enabled"])
+
+
+class Commands(Base):
 
     def test_thread_gone_reads_t3(self):
         def fake(rc, out):
@@ -336,16 +418,17 @@ class DetachedWatcher(Base):
         start = subprocess.run([sys.executable, str(SCRIPT), "start", "--state-file", "cache/plan.md"],
                                env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(start.returncode, 0, start.stderr)
+        self.assertIn("Started this box's context-nudge daemon", start.stdout)
         self.assertIn("sends each nudge into T3 thread thread-7", start.stdout)
         deadline = time.time() + 20
-        while time.time() < deadline and not (sent.exists() and "Compact at your next milestone" in sent.read_text()):
+        while time.time() < deadline and not (sent.exists() and "context is 320k" in sent.read_text()):
             time.sleep(0.2)
         text = sent.read_text()
         self.assertIn("thread send thread-7 -", text)
         self.assertIn("context is 320k", text)
         stop = subprocess.run([sys.executable, str(SCRIPT), "stop"], env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(stop.returncode, 0, stop.stderr)
-        self.assertEqual(stop.stdout.strip(), "Stopped tracking this session.")
+        self.assertEqual(stop.stdout.strip(), "Stopped tracking this session. The daemon had no other session and stopped.")
 
 
 if __name__ == "__main__":
