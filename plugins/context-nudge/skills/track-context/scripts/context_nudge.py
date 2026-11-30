@@ -420,37 +420,32 @@ def k(tokens: int) -> str:
 
 def how_to_compact(record: dict) -> str:
     sf = record.get("state_file") or "your state file"
-    first = (f"To compact: first update {sf} (the plan, the order, what's in flight, what's next, "
-             "open questions, lessons), kept where it outlives the session: the repo's gitignored "
-             "scratch dir, never a temp dir or a commit.")
     harness, thread = record["harness"], record.get("t3_thread")
-    resume = f"Resume: read {sf} and carry on from its Next."
+    resume = f"Resume: read {sf}, continue from Next."
     if harness == "antigravity":
-        msgs = f"`/compact <what to keep, naming {sf}>. Read {sf} and carry on from its Next.` (one message: it compacts and continues)"
+        msgs = f"`/compact <keep; name {sf}>. Read {sf}, continue from Next.` (one msg: compacts and continues)"
     elif harness == "codex":
-        msgs = f"`/compact`, then `{resume}`"
+        msgs = f"`/compact` then `{resume}`"
     else:
-        msgs = f"`/compact <what to keep, naming {sf}>`, then `{resume}`"
-    if thread:
-        how = f"Then queue into your own thread with T3 Code's t3_thread_send (threadId {thread}, mode queue), in one step: {msgs}."
-    else:
-        how = f"Then ask the operator to send {msgs}."
-    return (f"{first} {how} Only when the operator asked you to pause, queue the compaction alone and say you "
-            "wait for their word. Leave your effort as it is until the compaction has run.")
+        msgs = f"`/compact <keep; name {sf}>` then `{resume}`"
+    how = (f"t3_thread_send (threadId {thread}, mode queue), one step: {msgs}" if thread
+           else f"ask operator to send {msgs}")
+    return (f"Compact: update {sf} (plan, in flight, next, open questions, lessons; gitignored scratch, "
+            f"not temp/commit) -> {how}. Pause asked -> queue /compact alone, wait. Effort unchanged till compacted.")
 
 
 def advice(c: dict, level: int, record: dict) -> str:
     if level <= 0:
-        return f"Nothing to do before {k(c['nudge_from'])}." if c["nudge_from"] > 0 else ""
+        return f"Next: {k(c['nudge_from'])}." if c["nudge_from"] > 0 else ""
     if c["compact_soon"] > 0 and level >= c["compact_soon"]:
-        return "Compact at the next safe point. " + how_to_compact(record)
+        return "Compact at next safe point. " + how_to_compact(record)
     if c["compact_from"] > 0 and level >= c["compact_from"]:
-        return ("Compact at your next milestone, never while exploring or investigating; if the work in hand "
-                "is about to finish, finish it first. " + how_to_compact(record))
+        return ("Compact at next milestone (not mid-investigation; finish near-done work first). "
+                + how_to_compact(record))
     ahead = [t for t in (c["compact_from"], c["compact_soon"]) if t > level]
-    again = f" You'll hear again at {k(min(ahead))}." if ahead else ""
-    return ("Compact now only if the earlier context is completely detached from the work at hand and the work "
-            f"after it; otherwise carry on.{again} " + how_to_compact(record))
+    again = f" Next: {k(min(ahead))}." if ahead else ""
+    return ("Compact only if earlier context is detached from current and later work; else continue."
+            f"{again} " + how_to_compact(record))
 
 
 def owed(record: dict, reading, say_compaction: bool = True) -> tuple[str, dict | None]:
@@ -471,20 +466,19 @@ def owed(record: dict, reading, say_compaction: bool = True) -> tuple[str, dict 
     new = {"level": level, "tokens": tokens}
     if level > last_level:
         known = record.get("window") or window
-        size = f"{k(tokens)} of a {k(known)} window" if known else k(tokens)
-        return f"context-nudge: this session's context is {size}. {advice(c, level, record)}".strip(), new
+        size = f"{k(tokens)}/{k(known)}" if known else k(tokens)
+        return f"context-nudge: context {size}. {advice(c, level, record)}".strip(), new
     if level < last_level and tokens < last_tokens and say_compaction:
         sf = record.get("state_file") or "your state file"
-        return (f"context-nudge: this session compacted ({k(last_tokens)} -> {k(tokens)}); read {sf} before going on, "
-                "and set your effort for the work ahead where your harness lets a session set its own "
-                "(T3 Code's t3_thread_configure): high to design, medium to run settled work."), new
+        return (f"context-nudge: compacted ({k(last_tokens)} -> {k(tokens)}). Read {sf} first. Set effort if you can "
+                "(T3: t3_thread_configure): high to design, medium for settled work."), new
     return "", new
 
 
 def framed(line: str, record: dict) -> str:
     """A nudge as sent into a thread, where it arrives as a turn of its own."""
-    return (f"{line}\n\n(An automated message from this box's context-nudge daemon, which this thread attached to; "
-            f"not from the operator. Stop it for this thread with `python3 \"{SCRIPT}\" stop`.)")
+    return (f"{line}\n\n(Automated, from this box's context-nudge daemon, not the operator. "
+            f"Stop: `python3 \"{SCRIPT}\" stop`.)")
 
 
 # --- delivering --------------------------------------------------------------
