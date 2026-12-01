@@ -430,7 +430,7 @@ def how_to_compact(record: dict) -> str:
         msgs = f"`/compact <keep; name {sf}>` then `{resume}`"
     how = (f"t3_thread_send (threadId {thread}, mode queue), one step: {msgs}" if thread
            else f"ask operator to send {msgs}")
-    return (f"Compact: update {sf} (plan, in flight, next, open questions, lessons; gitignored scratch, "
+    return (f"To compact: update {sf} (plan, in flight, next, open questions, lessons; gitignored scratch, "
             f"not temp/commit) -> {how}. Pause asked -> queue /compact alone, wait. Effort unchanged till compacted.")
 
 
@@ -438,13 +438,13 @@ def advice(c: dict, level: int, record: dict) -> str:
     if level <= 0:
         return f"Next: {k(c['nudge_from'])}." if c["nudge_from"] > 0 else ""
     if c["compact_soon"] > 0 and level >= c["compact_soon"]:
-        return "Compact at next safe point. " + how_to_compact(record)
+        return "Best to compact at next safe point. " + how_to_compact(record)
     if c["compact_from"] > 0 and level >= c["compact_from"]:
-        return ("Compact at next milestone (not mid-investigation; finish near-done work first). "
+        return ("Best to compact at next milestone (not mid-investigation; finish near-done work first). "
                 + how_to_compact(record))
     ahead = [t for t in (c["compact_from"], c["compact_soon"]) if t > level]
     again = f" Next: {k(min(ahead))}." if ahead else ""
-    return ("Compact only if earlier context is detached from current and later work; else continue."
+    return ("Worth compacting only if earlier context is detached from current and later work; else continue."
             f"{again} " + how_to_compact(record))
 
 
@@ -470,7 +470,7 @@ def owed(record: dict, reading, say_compaction: bool = True) -> tuple[str, dict 
         return f"context-nudge: context {size}. {advice(c, level, record)}".strip(), new
     if level < last_level and tokens < last_tokens and say_compaction:
         sf = record.get("state_file") or "your state file"
-        return (f"context-nudge: compacted ({k(last_tokens)} -> {k(tokens)}). Read {sf} first. Set effort if you can "
+        return (f"context-nudge: compacted ({k(last_tokens)} -> {k(tokens)}). To resume: read {sf} first. To set effort, where you can "
                 "(T3: t3_thread_configure): high to design, medium for settled work."), new
     return "", new
 
@@ -478,7 +478,7 @@ def owed(record: dict, reading, say_compaction: bool = True) -> tuple[str, dict 
 def framed(line: str, record: dict) -> str:
     """A nudge as sent into a thread, where it arrives as a turn of its own."""
     return (f"{line}\n\n(Automated, from this box's context-nudge daemon, not the operator. "
-            f"Stop: `python3 \"{SCRIPT}\" stop`.)")
+            f"To stop: `python3 \"{SCRIPT}\" stop`.)")
 
 
 # --- delivering --------------------------------------------------------------

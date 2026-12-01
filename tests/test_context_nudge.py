@@ -143,20 +143,20 @@ class Owed(Base):
         lines = self.walk(record, [(200_000, None), (251_000, None), (304_000, None), (352_000, None),
                                    (401_000, None), (452_000, None), (460_000, None), (900_000, None)])
         self.assertEqual(lines[0], "")
-        self.assertIn("context 251k. Compact only if earlier context is detached", lines[1])
+        self.assertIn("context 251k. Worth compacting only if earlier context is detached", lines[1])
         self.assertIn("Next: 350k.", lines[1])
         self.assertIn("ask operator to send `/compact", lines[1])
         self.assertEqual(lines[2], "")
-        self.assertIn("context 352k. Compact at next milestone", lines[3])
+        self.assertIn("context 352k. Best to compact at next milestone", lines[3])
         self.assertIn("cache/plan.md", lines[3])
         self.assertEqual(lines[4], "")
-        self.assertIn("context 452k. Compact at next safe point", lines[5])
+        self.assertIn("context 452k. Best to compact at next safe point", lines[5])
         self.assertEqual(lines[6:], ["", ""])
 
     def test_compaction_said_once_then_levels_again(self):
         record = dict(self.record, level=400_000, tokens=412_000)
         lines = self.walk(record, [(38_000, None), (40_000, None), (255_000, None)])
-        self.assertIn("compacted (412k -> 38k). Read cache/plan.md", lines[0])
+        self.assertIn("compacted (412k -> 38k). To resume: read cache/plan.md", lines[0])
         self.assertEqual(lines[1], "")
         self.assertIn("context 255k", lines[2])
 
@@ -170,7 +170,7 @@ class Owed(Base):
         c = cn.thresholds({"overrides": {"every": 50_000}}, 500_000)
         self.assertEqual(c, {"nudge_from": 125_000, "compact_from": 175_000, "compact_soon": 225_000})
         line, _ = cn.owed(dict(self.record, harness="codex"), (176_000, 500_000))
-        self.assertIn("context 176k/500k. Compact at next milestone", line)
+        self.assertIn("context 176k/500k. Best to compact at next milestone", line)
         self.assertIn("`/compact` then `Resume: read cache/plan.md", line)
 
     def test_t3_thread_and_antigravity_compact_wording(self):
@@ -194,7 +194,7 @@ class WatchOnce(Base):
     def test_start_says_the_current_level_so_no_watcher_repeats_it(self):
         path = self.claude("w0", claude_line(360_000))
         out = self.track()
-        self.assertIn("Now: Compact at next milestone", out)
+        self.assertIn("Now: Best to compact at next milestone", out)
         key = cn.session_key("claude", "w0")
         self.assertEqual(self.store.load(key)["level"], 350_000)
         self.assertEqual(cn.owed(self.store.load(key), cn.measure("claude", path)), ("", None))
@@ -215,7 +215,7 @@ class WatchOnce(Base):
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertEqual(cn.watch_once(self.store, key, poll=0, sleep=sleep), 0)
-        self.assertIn("context 355k. Compact at next milestone", out.getvalue())
+        self.assertIn("context 355k. Best to compact at next milestone", out.getvalue())
         self.assertEqual(self.store.load(key)["level"], 350_000)
 
 
@@ -382,7 +382,7 @@ class Commands(Base):
         self.append(path, claude_line(360_000, msg="m2"))
         code, out, _ = self.run_main("check")
         self.assertEqual(code, 0)
-        self.assertIn("context 360k (claude session w4, tracked, no watcher running): Compact at next milestone", out)
+        self.assertIn("context 360k (claude session w4, tracked, no watcher running): Best to compact at next milestone", out)
         self.assertEqual(self.store.load(cn.session_key("claude", "w4"))["level"], 0)
         code, out, _ = self.run_main("check", "--json")
         self.assertEqual(json.loads(out)["tokens"], 360_000)
