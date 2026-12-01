@@ -145,7 +145,8 @@ class Owed(Base):
         self.assertEqual(lines[0], "")
         self.assertIn("context 251k. Worth compacting only if earlier context is detached", lines[1])
         self.assertIn("Next: 350k.", lines[1])
-        self.assertIn("ask operator to send `/compact", lines[1])
+        self.assertIn("To compact: update cache/plan.md, then run", lines[1])
+        self.assertTrue(lines[1].endswith(" compact`."))
         self.assertEqual(lines[2], "")
         self.assertIn("context 352k. Best to compact at next milestone", lines[3])
         self.assertIn("cache/plan.md", lines[3])
@@ -171,13 +172,16 @@ class Owed(Base):
         self.assertEqual(c, {"nudge_from": 125_000, "compact_from": 175_000, "compact_soon": 225_000})
         line, _ = cn.owed(dict(self.record, harness="codex"), (176_000, 500_000))
         self.assertIn("context 176k/500k. Best to compact at next milestone", line)
-        self.assertIn("`/compact` then `Resume: read cache/plan.md", line)
 
-    def test_t3_thread_and_antigravity_compact_wording(self):
-        record = dict(self.record, harness="antigravity", t3_thread="th-9", level=0)
-        line, _ = cn.owed(record, (460_000, None))
-        self.assertIn("t3_thread_send (threadId th-9, mode queue)", line)
-        self.assertIn("compacts and continues", line)
+    def test_compact_messages_per_harness(self):
+        sf = dict(self.record, state_file="cache/plan.md")
+        self.assertEqual(cn.compact_messages(dict(sf, harness="claude"), "Keep the failing test output."),
+                         ["/compact Keep the failing test output.",
+                          "Read cache/plan.md and continue from its Next."])
+        self.assertEqual(cn.compact_messages(dict(sf, harness="codex")),
+                         ["/compact", "Read cache/plan.md and continue from its Next."])
+        self.assertEqual(cn.compact_messages(dict(sf, harness="antigravity")),
+                         ["/compact Then: Read cache/plan.md and continue from its Next."])
 
     def test_off(self):
         record = dict(self.record, overrides={"nudge_from": 0})
@@ -255,7 +259,7 @@ class DaemonLoop(Base):
         code, sends, out = self.run_daemon(self.stop_after(1))
         self.assertEqual(code, 0)
         self.assertEqual(sorted(t for t, _ in sends), ["th-a", "th-b"])
-        self.assertTrue(all("this box's context-nudge daemon, not the operator" in m for _, m in sends))
+        self.assertTrue(all("(Automated, from this box's context-nudge daemon.)" in m for _, m in sends))
         self.assertEqual((self.store.load(a)["level"], self.store.load(b)["level"]), (250_000, 350_000))
         self.assertIn("no tracked thread; exiting", out)
         released = self.store.claim_daemon(1, 0)
@@ -386,6 +390,30 @@ class Commands(Base):
         self.assertEqual(self.store.load(cn.session_key("claude", "w4"))["level"], 0)
         code, out, _ = self.run_main("check", "--json")
         self.assertEqual(json.loads(out)["tokens"], 360_000)
+
+    def test_compact_queues_into_the_thread_in_order(self):
+        self.claude("c1", claude_line(100_000))
+        self.track()
+        key = cn.session_key("claude", "c1")
+        self.store.update(key, t3_thread="th-3")
+        sends = []
+        with patch.object(cn, "send_t3", lambda thread, message: sends.append((thread, message)) or True):
+            code, out, _ = self.run_main("compact")
+            self.assertEqual(code, 0)
+            self.assertEqual([m for _, m in sends], ["/compact",
+                                                     "Read cache/plan.md and continue from its Next."])
+            self.assertEqual({t for t, _ in sends}, {"th-3"})
+            sends.clear()
+            self.run_main("compact", "--pause")
+            self.assertEqual([m for _, m in sends], ["/compact"])
+
+    def test_compact_without_a_thread_prints_the_messages(self):
+        self.claude("c2", claude_line(100_000))
+        self.track()
+        code, out, _ = self.run_main("compact")
+        self.assertEqual(code, 0)
+        self.assertIn("ask the operator to send", out)
+        self.assertIn("  /compact\n  Read cache/plan.md and continue from its Next.", out)
 
     def test_no_session_is_an_actionable_error(self):
         code, _, err = self.run_main("start")

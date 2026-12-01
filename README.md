@@ -181,11 +181,12 @@ with `t3 thread send`, so it arrives as the thread's next turn. In Claude Code o
 the first nudge owed. Elsewhere the session runs `check` at milestones. By default there are three nudges:
 at 250k tokens, compact only if the earlier context is detached from the work ahead; at 350k,
 compact at a milestone; at 450k, compact at the next safe point. Those numbers assume a 1M-token window, and a known smaller window
-scales them. Each nudge names the session's state file and how its harness compacts and resumes. Sessions that run buildermesh (`bmesh`) commands don't use it, since bmesh already reports their context.
+scales them. Each nudge names the session's state file and the `compact` command, which queues `/compact` and a resume message into the session's T3 thread, or prints them for the operator elsewhere. Sessions that run buildermesh (`bmesh`) commands don't use it, since bmesh already reports their context.
 
 ```sh
 python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py start --state-file cache/plan.md
 python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py check   # context now; changes nothing
+python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py compact # queue /compact and the resume message; --pause for /compact alone
 python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py status  # the daemon and the threads it watches
 python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py stop    # this session; --all for every session and the daemon
 ```

@@ -20,7 +20,7 @@ Don't start it in a session that runs buildermesh (`bmesh`) commands, such as a 
    - **In Claude Code outside T3**, run `<script> watch --once` as a background command (Bash `run_in_background`). It exits with the first nudge owed, which reaches you as the task's output. Act on it, then start it again, until `stop`.
    - **Anywhere else**, run `<script> check` at each milestone.
 
-`<script> check` prints the context now and is read-only. `<script> status` shows the daemon, when it will exit, and the threads it watches. `<script> stop` ends tracking for this session; `stop --all` ends it for every session on the box and stops the daemon.
+`<script> check` prints the context now and is read-only. `<script> compact` queues or prints the compaction (see On a nudge). `<script> status` shows the daemon, when it will exit, and the threads it watches. `<script> stop` ends tracking for this session; `stop --all` ends it for every session on the box and stops the daemon.
 
 ## On a nudge
 
@@ -31,6 +31,6 @@ A message headed `context-nudge:` comes from the watcher, not the operator. Its 
 - If a step needs what this session holds, finish that step, update the state file, then compact.
 - Right before executing a finished design, run `check`. That moment is a milestone.
 
-The nudge carries the exact compact and resume messages for your harness, and your thread id. Where the session can queue into its own thread (T3 Code's `t3_thread_send`, mode `queue`), queue the `/compact` and the resume message in one step. Otherwise ask the operator to send them. After a compaction, read the state file before going on.
+To compact, update the state file, then run `<script> compact`. In a T3 thread it queues `/compact` and a resume message into the thread, to run after this turn; elsewhere it prints them for the operator to send. The summarizer can't read the state file, so `/compact` goes bare unless you pass `--keep "<text>"`: use it only for what the state file doesn't hold and must survive, such as an operator's correction, an exact error, or an approach ruled out and why. When the operator asked you to pause, pass `--pause` to queue the compaction alone, and say you wait for their word. Leave your effort as it is until the compaction has run; after it, read the state file and, where your harness lets you (T3 Code's `t3_thread_configure`), set effort high to design and medium to run settled work.
 
 When the work ends, run `stop` and delete the state file. A lesson worth keeping becomes a rule in `AGENTS.md` or a check.

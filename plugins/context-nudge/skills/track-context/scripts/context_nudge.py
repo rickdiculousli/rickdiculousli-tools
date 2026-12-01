@@ -8,7 +8,8 @@ when none runs: one detached process that watches every registered thread and
 sends each nudge into it with `t3 thread send`. The daemon exits once no
 tracked thread has taken a turn for IDLE_EXIT. `watch --once` serves a harness
 that reports a background command's exit (Claude Code outside T3): it prints
-the first nudge owed and exits. `check` prints the context now and changes
+the first nudge owed and exits. `compact` queues the compaction and resume
+messages into the session's T3 thread. `check` prints the context now and changes
 nothing, `status` shows the daemon and its sessions, and `stop` ends tracking.
 The reader is silent, never wrong: a transcript it can't read measures nothing.
 """
@@ -420,18 +421,19 @@ def k(tokens: int) -> str:
 
 def how_to_compact(record: dict) -> str:
     sf = record.get("state_file") or "your state file"
-    harness, thread = record["harness"], record.get("t3_thread")
-    resume = f"Resume: read {sf}, continue from Next."
+    return f"To compact: update {sf}, then run `python3 \"{SCRIPT}\" compact`."
+
+
+def compact_messages(record: dict, keep: str = "") -> list[str]:
+    """What the session's harness needs to compact and then carry on."""
+    sf = record.get("state_file")
+    resume = f"Read {sf} and continue from its Next." if sf else "Continue the work in hand."
+    harness = record.get("harness")
     if harness == "antigravity":
-        msgs = f"`/compact <keep; name {sf}>. Read {sf}, continue from Next.` (one msg: compacts and continues)"
-    elif harness == "codex":
-        msgs = f"`/compact` then `{resume}`"
-    else:
-        msgs = f"`/compact <keep; name {sf}>` then `{resume}`"
-    how = (f"t3_thread_send (threadId {thread}, mode queue), one step: {msgs}" if thread
-           else f"ask operator to send {msgs}")
-    return (f"To compact: update {sf} (plan, in flight, next, open questions, lessons; gitignored scratch, "
-            f"not temp/commit) -> {how}. Pause asked -> queue /compact alone, wait. Effort unchanged till compacted.")
+        return [" ".join(x for x in ("/compact", keep, f"Then: {resume}") if x)]
+    if harness == "codex":
+        return ["/compact", resume]
+    return [f"/compact {keep}".rstrip(), resume]
 
 
 def advice(c: dict, level: int, record: dict) -> str:
@@ -440,12 +442,10 @@ def advice(c: dict, level: int, record: dict) -> str:
     if c["compact_soon"] > 0 and level >= c["compact_soon"]:
         return "Best to compact at next safe point. " + how_to_compact(record)
     if c["compact_from"] > 0 and level >= c["compact_from"]:
-        return ("Best to compact at next milestone (not mid-investigation; finish near-done work first). "
-                + how_to_compact(record))
+        return "Best to compact at next milestone, not mid-investigation. " + how_to_compact(record)
     ahead = [t for t in (c["compact_from"], c["compact_soon"]) if t > level]
     again = f" Next: {k(min(ahead))}." if ahead else ""
-    return ("Worth compacting only if earlier context is detached from current and later work; else continue."
-            f"{again} " + how_to_compact(record))
+    return f"Worth compacting only if earlier context is detached from the work ahead.{again} " + how_to_compact(record)
 
 
 def owed(record: dict, reading, say_compaction: bool = True) -> tuple[str, dict | None]:
@@ -470,15 +470,13 @@ def owed(record: dict, reading, say_compaction: bool = True) -> tuple[str, dict 
         return f"context-nudge: context {size}. {advice(c, level, record)}".strip(), new
     if level < last_level and tokens < last_tokens and say_compaction:
         sf = record.get("state_file") or "your state file"
-        return (f"context-nudge: compacted ({k(last_tokens)} -> {k(tokens)}). To resume: read {sf} first. To set effort, where you can "
-                "(T3: t3_thread_configure): high to design, medium for settled work."), new
+        return f"context-nudge: compacted ({k(last_tokens)} -> {k(tokens)}). To resume: read {sf}.", new
     return "", new
 
 
 def framed(line: str, record: dict) -> str:
     """A nudge as sent into a thread, where it arrives as a turn of its own."""
-    return (f"{line}\n\n(Automated, from this box's context-nudge daemon, not the operator. "
-            f"To stop: `python3 \"{SCRIPT}\" stop`.)")
+    return f"{line}\n\n(Automated, from this box's context-nudge daemon.)"
 
 
 # --- delivering --------------------------------------------------------------
@@ -792,6 +790,27 @@ def cmd_check(args, store: Store, env) -> int:
     return 0
 
 
+def cmd_compact(args, store: Store, env) -> int:
+    harness, session, _ = resolve(args, env)
+    record = store.load(session_key(harness, session)) or {
+        "harness": harness, "t3_thread": env.get("T3CODE_THREAD_ID") if shutil.which("t3") else None}
+    messages = compact_messages(record, args.keep or "")
+    if args.pause:
+        messages = messages[:1]
+    thread = record.get("t3_thread")
+    if not thread:
+        print("No thread to send into; ask the operator to send, in order:")
+        for message in messages:
+            print(f"  {message}")
+        return 0
+    for message in messages:
+        if not send_t3(thread, message):
+            raise Fail(f"context-nudge: couldn't queue {message!r} into T3 thread {thread}")
+    what = "the compaction" if args.pause else "the compaction and the resume message"
+    print(f"Queued {what} into T3 thread {thread}; they run after this turn.")
+    return 0
+
+
 def _until(done, seconds: float = 5.0) -> bool:
     deadline = time.time() + seconds
     while not done() and time.time() < deadline:
@@ -855,7 +874,7 @@ def main(argv=None, env=None) -> int:
     env = dict(os.environ) if env is None else env
     parser = argparse.ArgumentParser(prog="context_nudge.py", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("start", "watch", "check", "stop", "status", "daemon"):
+    for name in ("start", "watch", "check", "compact", "stop", "status", "daemon"):
         p = sub.add_parser(name)
         p.add_argument("--harness", choices=tuple(HARNESSES))
         p.add_argument("--transcript", help="the session's transcript, when its harness names no session")
@@ -870,12 +889,15 @@ def main(argv=None, env=None) -> int:
             p.add_argument("--key", help=argparse.SUPPRESS)
         if name == "check":
             p.add_argument("--json", action="store_true")
+        if name == "compact":
+            p.add_argument("--keep", help="what the compaction should keep, beyond the state file")
+            p.add_argument("--pause", action="store_true", help="queue the compaction alone, without the resume message")
         if name == "stop":
             p.add_argument("--all", action="store_true", help="stop tracking every session on this box, and the daemon")
     args = parser.parse_args(argv)
     try:
         store = Store(state_root(env))
-        return {"start": cmd_start, "watch": cmd_watch, "check": cmd_check, "stop": cmd_stop,
+        return {"start": cmd_start, "watch": cmd_watch, "check": cmd_check, "compact": cmd_compact, "stop": cmd_stop,
                 "status": cmd_status, "daemon": cmd_daemon}[args.command](args, store, env)
     except Fail as error:
         print(error, file=sys.stderr)
