@@ -658,7 +658,83 @@ class Daemon:
             lock.close()
 
 
+LAUNCHD_LABEL = "com.rickdiculousli-tools.context-nudge.daemon"
+
+
+def daemon_env(env=None) -> dict:
+    """What the daemon and the t3 CLI it runs need from this session's
+    environment; a systemd or launchd job inherits none of it."""
+    env = os.environ if env is None else env
+    return {k: v for k, v in env.items() if k != "T3CODE_THREAD_ID" and
+            (k in ("PATH", "HOME", "LANG", "LC_ALL") or k.startswith(("XDG_", "T3CODE_")))}
+
+
+def _run(cmd: list) -> bool:
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def launch_systemd(store: Store, env: dict) -> bool:
+    """A transient user unit, outside the cgroup of the session that starts it:
+    T3 Code runs each session in a scope and stopping that scope kills every
+    process in it, detached or not."""
+    log = store.root / "daemon.log"
+    return _run(["systemd-run", "--user", "--quiet", "--collect", f"--unit=context-nudge-daemon-{os.getpid()}",
+                 "--description=context-nudge daemon",
+                 "-p", f"StandardOutput=append:{log}", "-p", f"StandardError=append:{log}",
+                 *(f"--setenv={k}={v}" for k, v in env.items()), sys.executable, str(SCRIPT), "daemon"])
+
+
+def launch_launchd(store: Store, env: dict) -> bool:
+    """A launchd job, outside the process tree of the app that starts it.
+    KeepAlive is off so the daemon's own idle exit stands; the job is reloaded
+    on each launch so it always runs the script that launched it."""
+    import plistlib
+    log = str(store.root / "daemon.log")
+    plist = store.root / "daemon.plist"
+    plist.write_bytes(plistlib.dumps({
+        "Label": LAUNCHD_LABEL, "ProgramArguments": [sys.executable, str(SCRIPT), "daemon"],
+        "EnvironmentVariables": env, "RunAtLoad": True, "KeepAlive": False, "ProcessType": "Background",
+        "StandardOutPath": log, "StandardErrorPath": log}))
+    uid = os.getuid()
+    for domain in (f"gui/{uid}", f"user/{uid}"):
+        _run(["launchctl", "bootout", f"{domain}/{LAUNCHD_LABEL}"])
+        for _ in range(3):
+            if _run(["launchctl", "bootstrap", domain, str(plist)]):
+                return True
+            time.sleep(0.5)
+    return False
+
+
+def _daemon_up(store: Store, seconds: float = 5.0) -> int | None:
+    found = []
+
+    def up():
+        with store.locked():
+            pid = store.daemon_pid()
+        if pid:
+            found.append(pid)
+        return bool(pid)
+    return found[-1] if _until(up, seconds) else None
+
+
 def spawn_daemon(store: Store) -> int:
+    """Start the daemon where the session that starts it can't take it down:
+    a systemd user unit on Linux, a launchd job on macOS; a detached child
+    where neither is available."""
+    env = daemon_env()
+    launchers = []
+    if sys.platform.startswith("linux") and shutil.which("systemd-run"):
+        launchers.append(launch_systemd)
+    if sys.platform == "darwin" and shutil.which("launchctl"):
+        launchers.append(launch_launchd)
+    for launch in launchers:
+        if launch(store, env):
+            pid = _daemon_up(store)
+            if pid:
+                return pid
     log = open(store.root / "daemon.log", "a", encoding="utf-8")
     kwargs = {"stdin": subprocess.DEVNULL, "stdout": log, "stderr": subprocess.STDOUT, "close_fds": True}
     if os.name == "nt":
@@ -862,7 +938,8 @@ def cmd_status(args, store: Store, env) -> int:
     else:
         print("No daemon runs on this box.")
     for key, r in live.items():
-        served = r.get("watcher_mode") if store.watching(key) else "waiting for the daemon's next check"
+        served = (r.get("watcher_mode") if store.watching(key) else
+                  "waiting for the daemon's next check" if daemon else "no daemon; run start in that thread")
         print(f"  {r.get('harness')} {str(r.get('session'))[:8]}  thread {r['t3_thread']}  "
               f"last heard {k(r.get('tokens') or 0)}  state file {r.get('state_file') or '-'}  ({served})")
     if not live:

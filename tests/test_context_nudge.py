@@ -353,6 +353,49 @@ class DaemonLoop(Base):
         self.assertIn("Attached to this box's context-nudge daemon (4242)", out)
         self.assertEqual(self.store.load(cn.session_key("claude", "y1"))["t3_thread"], "th-5")
 
+    def test_daemon_env_keeps_what_t3_needs(self):
+        env = cn.daemon_env({"PATH": "/bin", "HOME": "/h", "T3CODE_HOME": "/h/.t3", "T3CODE_THREAD_ID": "th",
+                             "XDG_STATE_HOME": "/s", "CLAUDE_CODE_SESSION_ID": "x", "SECRET_TOKEN": "y"})
+        self.assertEqual(env, {"PATH": "/bin", "HOME": "/h", "T3CODE_HOME": "/h/.t3", "XDG_STATE_HOME": "/s"})
+
+    def test_linux_launches_a_systemd_user_unit(self):
+        runs = []
+        with patch.object(cn.sys, "platform", "linux"), patch.object(cn.shutil, "which", lambda name: "/usr/bin/" + name), \
+                patch.object(cn, "_run", lambda cmd: runs.append(cmd) or True), patch.object(cn, "_daemon_up", lambda store: 77), \
+                patch.object(cn, "daemon_env", lambda: {"PATH": "/bin"}):
+            self.assertEqual(cn.spawn_daemon(self.store), 77)
+        cmd = runs[0]
+        self.assertEqual(cmd[:3], ["systemd-run", "--user", "--quiet"])
+        self.assertIn("--setenv=PATH=/bin", cmd)
+        self.assertIn(f"StandardOutput=append:{self.store.root / 'daemon.log'}", cmd)
+        self.assertEqual(cmd[-2:], [str(cn.SCRIPT), "daemon"])
+
+    @unittest.skipIf(os.name == "nt", "launchd domains use the POSIX uid")
+    def test_macos_bootstraps_a_launchd_job_that_may_exit(self):
+        import plistlib
+        runs = []
+        with patch.object(cn.sys, "platform", "darwin"), patch.object(cn.shutil, "which", lambda name: "/bin/" + name), \
+                patch.object(cn, "_run", lambda cmd: runs.append(cmd) or cmd[1] != "bootstrap" or True), \
+                patch.object(cn, "_daemon_up", lambda store: 78), patch.object(cn, "daemon_env", lambda: {"PATH": "/bin"}):
+            self.assertEqual(cn.spawn_daemon(self.store), 78)
+        self.assertEqual([c[1] for c in runs], ["bootout", "bootstrap"])
+        self.assertEqual(runs[1][2], f"gui/{os.getuid()}")
+        job = plistlib.loads((self.store.root / "daemon.plist").read_bytes())
+        self.assertEqual((job["KeepAlive"], job["RunAtLoad"], job["EnvironmentVariables"]), (False, True, {"PATH": "/bin"}))
+        self.assertEqual(job["ProgramArguments"][1:], [str(cn.SCRIPT), "daemon"])
+
+    def test_falls_back_to_a_detached_child(self):
+        spawned = []
+
+        class Child:
+            pid = 79
+
+        with patch.object(cn.sys, "platform", "linux"), patch.object(cn.shutil, "which", lambda name: "/usr/bin/" + name), \
+                patch.object(cn, "_run", lambda cmd: False), \
+                patch.object(cn.subprocess, "Popen", lambda cmd, **kw: spawned.append(cmd) or Child()):
+            self.assertEqual(cn.spawn_daemon(self.store), 79)
+        self.assertEqual(spawned[0][1:], [str(cn.SCRIPT), "daemon"])
+
     def test_an_earlier_versions_watcher_spawn_runs_the_daemon(self):
         with patch.object(cn.Daemon, "run", lambda daemon: 7):
             self.assertEqual(self.run_main("watch", "--key", "0" * 32)[0], 7)

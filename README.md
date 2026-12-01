@@ -193,6 +193,8 @@ python3 plugins/context-nudge/skills/track-context/scripts/context_nudge.py stop
 
 Session records live in `${XDG_STATE_HOME:-~/.local/state}/rickdiculousli-tools/context-nudge/sessions/`.
 A record unchanged for seven days, with no watcher holding its lock, is removed at the next `start`.
+The daemon runs as a systemd user unit on Linux and a launchd job on macOS (`daemon.plist` beside the
+records), so a session that ends doesn't take it down; elsewhere it is a detached child.
 The daemon (`daemon.lock`, `daemon.json` and `daemon.log` beside them) checks every attached thread
 every 15 minutes, and a newly attached one within 30 seconds. It drops a thread on `stop`, when the
 thread is archived, settled or deleted, or after three failed sends to it in a row. It exits once no
