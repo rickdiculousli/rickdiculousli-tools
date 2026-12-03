@@ -18,8 +18,9 @@ class DependencySelectionTest(unittest.TestCase):
         for system, machine, expected in (
             ("darwin", "arm64", {"mlx-whisper", "parakeet-mlx"}),
             ("darwin", "x86_64", {"faster-whisper"}),
-            ("linux", "x86_64", {"faster-whisper"}),
-            ("linux", "aarch64", {"faster-whisper"}),
+            ("linux", "x86_64", {"faster-whisper", "onnx-asr"}),
+            ("linux", "aarch64", {"faster-whisper", "onnx-asr"}),
+            ("win32", "AMD64", {"faster-whisper", "onnx-asr"}),
         ):
             with self.subTest(system=system, machine=machine):
                 selected = set()
@@ -31,6 +32,8 @@ class DependencySelectionTest(unittest.TestCase):
                         "sys_platform": system, "platform_machine": machine,
                     }):
                         selected.add(package.strip().split("<", 1)[0])
-                self.assertEqual(selected & {"mlx-whisper", "faster-whisper", "parakeet-mlx"}, expected)
-                if expected == {"faster-whisper"}:
+                self.assertEqual(selected & {"mlx-whisper", "faster-whisper", "parakeet-mlx", "onnx-asr"}, expected)
+                if "faster-whisper" in expected:
                     self.assertIn("av", selected)
+                if "onnx-asr" in expected:
+                    self.assertLessEqual({"onnxruntime", "huggingface_hub"}, selected)

@@ -18,9 +18,10 @@ dependencies on first run.
 
 It tries human captions first, then YouTube's auto-captions (json3, one retry after
 an HTTP 429), and falls back to transcribing the audio when captions are missing or
-rate-limited. On Apple Silicon that is Parakeet for English and other European
-languages and `mlx-whisper` for the rest; elsewhere, including Intel Macs, it is
-`faster-whisper` on CPU (slower, about 2 GB of RAM). The spoken language comes from
+rate-limited. Parakeet takes English and other European languages (`parakeet-mlx` on
+Apple Silicon, `onnx-asr` on CPU on Linux and Windows) and Whisper takes the rest.
+Intel Macs use Whisper (`faster-whisper` on CPU) for every language, slower and with
+about 2 GB of RAM. The spoken language comes from
 YouTube's metadata, or from `--lang` when the video has none, so pass `--lang` for a
 non-English video. It needs `ffmpeg` on PATH, internet access to YouTube, and access
 to download the speech model on first audio transcription. Windows execution has not

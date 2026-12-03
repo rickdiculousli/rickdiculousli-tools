@@ -5,6 +5,9 @@
 #     "yt-dlp[default]",
 #     "parakeet-mlx; sys_platform == 'darwin' and platform_machine == 'arm64'",
 #     "mlx-whisper; sys_platform == 'darwin' and platform_machine == 'arm64'",
+#     "onnx-asr; sys_platform != 'darwin'",
+#     "onnxruntime; sys_platform != 'darwin'",
+#     "huggingface_hub; sys_platform != 'darwin'",
 #     "faster-whisper; sys_platform != 'darwin' or platform_machine != 'arm64'",
 #     "av<19; sys_platform != 'darwin' or platform_machine != 'arm64'",  # faster-whisper needs the older PyAV API
 # ]
@@ -14,11 +17,13 @@
 How it works:
   1. Pull captions with yt-dlp as json3 (vtt rate-limits more often). Human captions are
      preferred over auto-captions; a 429 gets one retry after a pause.
-  2. If no captions come back, transcribe the audio instead. On Apple Silicon, Parakeet (parakeet-mlx)
-     takes English and the 24 other European languages it knows: it is faster than Whisper there
-     and doesn't invent words over music or silence. Whisper takes every other language
-     (mlx-whisper), and every language off Apple Silicon (faster-whisper, CPU, int8). The spoken
-     language is YouTube's own field for the video, or --lang when YouTube has none.
+  2. If no captions come back, transcribe the audio instead. Parakeet takes English and the 24
+     other European languages it knows: it is faster than Whisper and doesn't invent words over
+     music or silence. It runs as parakeet-mlx on Apple Silicon and as onnx-asr (CPU, full precision,
+     with silero voice detection cutting the audio) on Linux and Windows. Whisper takes every other
+     language (mlx-whisper on Apple Silicon, faster-whisper on CPU elsewhere) and every language on
+     Intel Macs, which have no current onnxruntime. The spoken language is YouTube's own field for
+     the video, or --lang when YouTube has none.
   3. Group text into ~18s timestamped blocks and write transcript.md with a header recording
      the source, the engine, and the blind spots (auto-captions mangle proper nouns; no frames
      were read).
@@ -36,8 +41,8 @@ Output lands in <out>/<video-id>/transcript.md
 The audio file is deleted after transcription; metadata.json is kept.
 
 Environment:
-  YT_PARAKEET_MODEL  default: mlx-community/parakeet-tdt-0.6b-v2 for English,
-                     mlx-community/parakeet-tdt-0.6b-v3 for the other European languages
+  YT_PARAKEET_MODEL  default: parakeet-tdt-0.6b-v2 for English, parakeet-tdt-0.6b-v3 for the other
+                     European languages (mlx-community/... for parakeet-mlx, nemo-... for onnx-asr)
   YT_WHISPER_MODEL   default: mlx-community/whisper-large-v3-turbo (mlx-whisper),
                      large-v3-turbo (faster-whisper)
 """
@@ -57,7 +62,10 @@ from pathlib import Path
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
 DEFAULT_OUT = CACHE / "rickdiculousli-tools" / "youtube"
 DEFAULT_MODELS = {"mlx_whisper": "mlx-community/whisper-large-v3-turbo", "faster_whisper": "large-v3-turbo"}
-PARAKEET_MODELS = {"en": "mlx-community/parakeet-tdt-0.6b-v2", "eu": "mlx-community/parakeet-tdt-0.6b-v3"}
+PARAKEET_MODELS = {
+    "parakeet_mlx": {"en": "mlx-community/parakeet-tdt-0.6b-v2", "eu": "mlx-community/parakeet-tdt-0.6b-v3"},
+    "onnx_asr": {"en": "nemo-parakeet-tdt-0.6b-v2", "eu": "nemo-parakeet-tdt-0.6b-v3"},
+}
 # Languages parakeet-tdt-0.6b-v3 transcribes.
 PARAKEET_LANGS = {"bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
                   "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"}
@@ -138,12 +146,12 @@ def whisper_backend() -> str:
 def pick_engine(choice: str, spoken: str) -> tuple[str, str]:
     """(backend, model) for the audio: Parakeet where it knows the language, else Whisper."""
     lang = spoken.split("-")[0].lower()
-    parakeet_ok = installed("parakeet_mlx")
-    if choice == "parakeet" and not parakeet_ok:
-        sys.exit("--engine parakeet needs Apple Silicon (parakeet-mlx is MLX-only)")
-    if choice == "parakeet" or (choice == "auto" and parakeet_ok and lang in PARAKEET_LANGS):
-        default = PARAKEET_MODELS["en" if lang == "en" else "eu"]
-        return "parakeet_mlx", os.environ.get("YT_PARAKEET_MODEL", default)
+    parakeet = next((name for name in PARAKEET_MODELS if installed(name)), None)
+    if choice == "parakeet" and parakeet is None:
+        sys.exit("--engine parakeet doesn't run on Intel Macs (no current onnxruntime for them)")
+    if parakeet and (choice == "parakeet" or (choice == "auto" and lang in PARAKEET_LANGS)):
+        default = PARAKEET_MODELS[parakeet]["en" if lang == "en" else "eu"]
+        return parakeet, os.environ.get("YT_PARAKEET_MODEL", default)
     backend = whisper_backend()
     return backend, os.environ.get("YT_WHISPER_MODEL", DEFAULT_MODELS[backend])
 
@@ -155,6 +163,20 @@ def run_asr(backend: str, model: str, audio: Path) -> list[tuple[float, str]]:
         # Chunking keeps memory flat on long videos; the overlap stops words being cut at the seams.
         result = from_pretrained(model).transcribe(str(audio), chunk_duration=120, overlap_duration=15)
         pairs = [(s.start, s.text) for s in result.sentences]
+    elif backend == "onnx_asr":
+        import onnx_asr
+
+        # onnx-asr reads 16 kHz mono WAV, and Parakeet takes at most ~20 s at a time on CPU,
+        # so the voice detector cuts the audio into utterances.
+        wav = audio.with_suffix(".16k.wav")
+        p = run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(audio), "-ar", "16000", "-ac", "1", str(wav)])
+        if p.returncode != 0:
+            sys.exit(f"ffmpeg failed converting the audio:\n{p.stderr.strip()}")
+        try:
+            asr = onnx_asr.load_model(model).with_vad(onnx_asr.load_vad("silero"))
+            pairs = [(s.start, s.text) for s in asr.recognize(str(wav))]
+        finally:
+            wav.unlink(missing_ok=True)
     elif backend == "mlx_whisper":
         import mlx_whisper
 

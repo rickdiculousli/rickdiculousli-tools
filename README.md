@@ -41,7 +41,7 @@ See [verification evidence and scope](docs/verification.md).
 | `hello-world` | Greeting stub for testing installation |
 | `repository-info` | Informational stub describing this layout |
 | `quota` | `quota` skill: reads Claude, Codex, and Antigravity (Gemini) subscription usage (windows, Claude's per-model weekly limits, resets, weekly pace, projected unused, AI credits); numbers only |
-| `yt-transcript` | `yt-transcript` skill: timestamped YouTube transcript from captions, auto-captions or the audio (Parakeet or Whisper on Apple Silicon, faster-whisper elsewhere) |
+| `yt-transcript` | `yt-transcript` skill: timestamped YouTube transcript from captions, auto-captions or the audio (Parakeet, with Whisper for languages Parakeet lacks and on Intel Macs) |
 | `method` | `writing-plans` skill: an implementation plan from a spec, copied verbatim from upstream |
 | `pocock` | Matt Pocock's engineering and planning skills, copied verbatim from upstream: `grill-me` and `grilling` (a relentless interview to stress-test a plan), `grill-with-docs`, `domain-modeling`, `codebase-design`, `improve-codebase-architecture`, `retro` and `wayfinder` |
 | `pick-principles` | `pick-principles` skill: at a phase change in nontrivial code work, picks and reads the principles and skills that fit and writes them into builder briefs |
@@ -75,9 +75,10 @@ python3 plugins/visual-audit/skills/audit-report/scripts/render_report.py report
 
 Both are PEP 723 scripts run with `uv run --script`. `quota.py` has no dependencies;
 `yt_transcript.py` resolves `yt-dlp` and the speech backends for the platform on
-first run and needs `ffmpeg`. Apple Silicon uses MLX: Parakeet for English and other
-European languages, Whisper for the rest. Intel Macs and other systems use
-faster-whisper on CPU. Run these commands from any checkout location:
+first run and needs `ffmpeg`. Parakeet takes English and other European languages:
+through MLX on Apple Silicon, through onnx-asr on CPU on Linux and Windows. Whisper
+takes the rest (MLX on Apple Silicon, faster-whisper on CPU elsewhere), and every
+language on Intel Macs, which have no current onnxruntime. Run these commands from any checkout location:
 
 ```sh
 uv run --script plugins/quota/skills/quota/scripts/quota.py --json
