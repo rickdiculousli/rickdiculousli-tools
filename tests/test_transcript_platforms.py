@@ -8,7 +8,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "plugins/yt-transcript/skills/yt-
 
 
 class DependencySelectionTest(unittest.TestCase):
-    def test_every_supported_platform_selects_one_whisper_backend(self):
+    def test_every_supported_platform_selects_its_speech_backends(self):
         header = SCRIPT.read_text(encoding="utf-8").split("# /// script\n", 1)[1].split("# ///", 1)[0]
         metadata = "\n".join(line.removeprefix("# ") for line in header.splitlines())
         assignments = ast.parse("dependencies =" + metadata.split("dependencies =", 1)[1]).body
@@ -16,7 +16,7 @@ class DependencySelectionTest(unittest.TestCase):
                             if isinstance(item, ast.Assign) and isinstance(item.targets[0], ast.Name)
                             and item.targets[0].id == "dependencies")
         for system, machine, expected in (
-            ("darwin", "arm64", {"mlx-whisper"}),
+            ("darwin", "arm64", {"mlx-whisper", "parakeet-mlx"}),
             ("darwin", "x86_64", {"faster-whisper"}),
             ("linux", "x86_64", {"faster-whisper"}),
             ("linux", "aarch64", {"faster-whisper"}),
@@ -31,6 +31,6 @@ class DependencySelectionTest(unittest.TestCase):
                         "sys_platform": system, "platform_machine": machine,
                     }):
                         selected.add(package.strip().split("<", 1)[0])
-                self.assertEqual(selected & {"mlx-whisper", "faster-whisper"}, expected)
+                self.assertEqual(selected & {"mlx-whisper", "faster-whisper", "parakeet-mlx"}, expected)
                 if expected == {"faster-whisper"}:
                     self.assertIn("av", selected)

@@ -24,7 +24,7 @@ the current user. Author and marketplace names are shared package identity.
 | `weed-audit` | Supported host (subagent support recommended for large diffs) |
 
 Recorded live quota/transcript checks cover Apple Silicon macOS and Ubuntu x86_64.
-Intel Mac Whisper dependency selection is covered by a metadata regression test;
+Intel Mac speech-backend dependency selection is covered by a metadata regression test;
 actual Intel Mac execution has not been checked. Windows support remains unverified;
 the first real Windows run will determine what needs adjustment. See
 [verification scope](docs/verification.md). Shell examples below use POSIX syntax;
@@ -41,7 +41,7 @@ See [verification evidence and scope](docs/verification.md).
 | `hello-world` | Greeting stub for testing installation |
 | `repository-info` | Informational stub describing this layout |
 | `quota` | `quota` skill: reads Claude, Codex, and Antigravity (Gemini) subscription usage (windows, Claude's per-model weekly limits, resets, weekly pace, projected unused, AI credits); numbers only |
-| `yt-transcript` | `yt-transcript` skill: timestamped YouTube transcript from captions, auto-captions or Whisper (MLX on Apple Silicon, faster-whisper elsewhere) |
+| `yt-transcript` | `yt-transcript` skill: timestamped YouTube transcript from captions, auto-captions or the audio (Parakeet or Whisper on Apple Silicon, faster-whisper elsewhere) |
 | `method` | `writing-plans` skill: an implementation plan from a spec, copied verbatim from upstream |
 | `pocock` | Matt Pocock's engineering and planning skills, copied verbatim from upstream: `grill-me` and `grilling` (a relentless interview to stress-test a plan), `grill-with-docs`, `domain-modeling`, `codebase-design`, `improve-codebase-architecture`, `retro` and `wayfinder` |
 | `pick-principles` | `pick-principles` skill: at a phase change in nontrivial code work, picks and reads the principles and skills that fit and writes them into builder briefs |
@@ -74,9 +74,10 @@ python3 plugins/visual-audit/skills/audit-report/scripts/render_report.py report
 ## Quota and YouTube transcripts
 
 Both are PEP 723 scripts run with `uv run --script`. `quota.py` has no dependencies;
-`yt_transcript.py` resolves `yt-dlp` and the Whisper backend for the platform on
-first run and needs `ffmpeg`. Apple Silicon uses MLX; Intel Macs and other systems
-use faster-whisper on CPU. Run these commands from any checkout location:
+`yt_transcript.py` resolves `yt-dlp` and the speech backends for the platform on
+first run and needs `ffmpeg`. Apple Silicon uses MLX: Parakeet for English and other
+European languages, Whisper for the rest. Intel Macs and other systems use
+faster-whisper on CPU. Run these commands from any checkout location:
 
 ```sh
 uv run --script plugins/quota/skills/quota/scripts/quota.py --json
