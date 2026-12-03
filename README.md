@@ -22,6 +22,7 @@ the current user. Author and marketplace names are shared package identity.
 | `ui-onboarding` | Supported host, `git`, and internet access to read candidate skills |
 | `context-nudge` | Python 3.10+; nudges reach a T3 Code thread through the `t3` CLI on PATH |
 | `weed-audit` | Supported host (subagent support recommended for large diffs) |
+| `anti-slop` | Supported host; the output style and the `doc-reviewer` agent need Claude Code, and other hosts need subagents for `review-doc` |
 
 Recorded live quota/transcript checks cover Apple Silicon macOS and Ubuntu x86_64.
 Intel Mac speech-backend dependency selection is covered by a metadata regression test;
@@ -50,6 +51,7 @@ See [verification evidence and scope](docs/verification.md).
 | `ui-onboarding` | `ui-onboarding` skill: explores a project and the available design skills, evaluates each against it, and installs the best two or three as project skills |
 | `context-nudge` | `track-context` skill: a box-wide watcher tells a long Claude Code, Codex or Antigravity session its context at thresholds, and how to compact and resume |
 | `weed-audit` | `weed-audit` skill: read-only audit of an autonomous run or large diff for weeds—unilateral ironclad rules, hard refusals, silent filters, and self-locking tests replicated without user sign-off |
+| `anti-slop` | `lean-chat` output style for Claude Code chat replies; `architecture-doc`, `readme-doc`, `spec-doc` and `runbook-doc` skills, each with its in-scope and out-of-scope lists; `review-doc` skill and `doc-reviewer` agent: a second pass on a Markdown doc by an editor that sees only the file and its doc type |
 
 ## Visual audit reports
 
@@ -208,6 +210,38 @@ its session until it exits, and the daemon takes the session over within 30 seco
 
 `weed-audit` is authored here. It runs a read-only audit of an autonomous agent run or large diff to surface **weeds**: unilateral ironclad rules, hard refusals, silent filters, baked-in value judgments, self-locking tests, and unowned live-state side effects that proactive agents replicate across code, prompts, hooks, and docs without explicit user sign-off. It is explicit-only (`/weed-audit:weed-audit` in Claude Code, `$weed-audit` in Codex) and does not activate automatically.
 
+## Anti-slop
+
+`anti-slop` is authored here. It has two layers.
+
+**Chat.** `output-styles/lean-chat.md` is a Claude Code output style for replies in chat: answer in
+line 1, present tense and current state, the abstraction level of the question, callouts only for
+data loss, security risks and breaking behaviour, concrete nouns and plain verbs, fragments or
+tables for lists of facts. It keeps Claude Code's coding instructions (`keep-coding-instructions:
+true`) and leaves document structure alone. Installing the plugin doesn't turn it on; select it in
+`~/.claude/settings.json` and restart Claude Code:
+
+```json
+{ "outputStyle": "anti-slop:lean-chat" }
+```
+
+Its rules are selected and reworded from [pliablepixels/slop-mop](https://github.com/pliablepixels/slop-mop),
+[hardikpandya/stop-slop](https://github.com/hardikpandya/stop-slop) and
+[blader/humanizer](https://github.com/blader/humanizer) (all MIT); `plugins/anti-slop/UPSTREAM`
+records the commit each was read at. A custom output style doesn't reach subagents other than forks.
+
+**Docs.** Four skills write one doc type each, and each lists what the doc holds and what it leaves
+to another doc: `architecture-doc`, `readme-doc`, `spec-doc` and `runbook-doc`
+(`/anti-slop:<skill>` in Claude Code). All four carry the same "Rules for every doc" section;
+`tests/test_anti_slop.py` fails when the copies differ.
+
+`review-doc` sends a finished Markdown doc to a reviewer that starts with no conversation history
+and receives only the file's path and its doc type (`architecture`, `readme`, `spec`, `runbook` or
+`other`). In Claude Code the reviewer is the plugin's `anti-slop:doc-reviewer` agent, which has the
+four doc skills preloaded and only the `Read` and `Edit` tools. On other hosts `review-doc` starts
+a new subagent with the same instructions. The reviewer edits the file in place, never changes a
+fact, command or code block, and reports each cut.
+
 ## Install from this checkout
 
 Run these commands from the repository root. They register this local checkout
@@ -231,6 +265,7 @@ claude plugin install hillclimb@rickdiculousli-tools
 claude plugin install ui-onboarding@rickdiculousli-tools
 claude plugin install context-nudge@rickdiculousli-tools
 claude plugin install weed-audit@rickdiculousli-tools
+claude plugin install anti-slop@rickdiculousli-tools
 claude plugin list --available --json
 claude plugin details visual-audit
 ```
@@ -256,6 +291,7 @@ codex plugin add hillclimb@rickdiculousli-tools
 codex plugin add ui-onboarding@rickdiculousli-tools
 codex plugin add context-nudge@rickdiculousli-tools
 codex plugin add weed-audit@rickdiculousli-tools
+codex plugin add anti-slop@rickdiculousli-tools
 codex plugin list --marketplace rickdiculousli-tools --available --json
 ```
 
@@ -301,6 +337,7 @@ claude plugin uninstall pick-principles@rickdiculousli-tools
 claude plugin uninstall hillclimb@rickdiculousli-tools
 claude plugin uninstall ui-onboarding@rickdiculousli-tools
 claude plugin uninstall weed-audit@rickdiculousli-tools
+claude plugin uninstall anti-slop@rickdiculousli-tools
 claude plugin marketplace remove rickdiculousli-tools
 
 codex plugin remove visual-audit@rickdiculousli-tools
@@ -316,6 +353,7 @@ codex plugin remove pick-principles@rickdiculousli-tools
 codex plugin remove hillclimb@rickdiculousli-tools
 codex plugin remove ui-onboarding@rickdiculousli-tools
 codex plugin remove weed-audit@rickdiculousli-tools
+codex plugin remove anti-slop@rickdiculousli-tools
 codex plugin marketplace remove rickdiculousli-tools
 ```
 
@@ -335,6 +373,8 @@ plugins/<name>/
   .codex-plugin/plugin.json           # generated compatibility metadata
   tiers.json                          # optional: subagent tiers
   agents/<tier>.md                    # generated from tiers.json (Claude Code)
+  agents/<name>.md                    # optional, without tiers.json: authored agent (Claude Code)
+  output-styles/<name>.md             # optional: output style (Claude Code)
 .claude-plugin/marketplace.json       # generated Claude marketplace
 .agents/plugins/marketplace.json      # generated Codex marketplace
 scripts/sync_marketplaces.py          # deterministic metadata generation

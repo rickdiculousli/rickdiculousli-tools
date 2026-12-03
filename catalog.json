@@ -17,6 +17,7 @@
     "plugins/hillclimb",
     "plugins/ui-onboarding",
     "plugins/context-nudge",
-    "plugins/weed-audit"
+    "plugins/weed-audit",
+    "plugins/anti-slop"
   ]
 }

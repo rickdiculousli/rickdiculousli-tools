@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "anti-slop",
+  "version": "0.1.0",
+  "description": "Anti-slop writing in two layers: a lean chat output style for Claude Code, and doc-type skills (architecture, README, spec, runbook) with a clean-context reviewer for docs written after a coding session.",
+  "author": { "name": "Rick Li" },
+  "keywords": ["writing", "documentation", "output-style", "review"]
+}

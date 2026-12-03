@@ -1,0 +1,6 @@
+# The upstreams the output style's rules are adapted from, and the commit each was read at.
+# Rules are selected and reworded for engineering chat, not copied; all three are MIT.
+# <github owner/repo> <commit> <what was taken>
+pliablepixels/slop-mop f685bff046c4ebeb6b76ac41c46c09d21ae70970 base: output-style delivery, plain-language, staging and chat-residue rules
+hardikpandya/stop-slop 8da1f030185bdfe8471220585162991eaeb970e9 false agency, vague declaratives
+blader/humanizer a32f24407364c74c812b43c15926d638bee1e072 AI writing tells: significance words, filler adverbs, dashes, triads, decorative bold
