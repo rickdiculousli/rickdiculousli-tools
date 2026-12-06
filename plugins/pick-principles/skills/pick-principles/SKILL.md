@@ -19,6 +19,7 @@ Skip it for a lookup, a one-step change, or a subagent sent only to find or read
 
 ## Where they live
 
+- **Bundled principles:** `principles/<name>.md` beside this `SKILL.md`. Resolve its directory from the path you read this file at, and pass builders the full absolute path.
 - **pstack principles:** `<pstack>/skills/principle-<name>/SKILL.md`, where `<pstack>` is the newest of `~/.claude/plugins/cache/cursor-plugins/pstack/*/`. Find it with `ls -d ~/.claude/plugins/cache/cursor-plugins/pstack/*/ | sort -V | tail -1`. They aren't invocable as skills in Claude Code, so read them by path. For picks the table misses, the `## Principles` section of `<pstack>/skills/poteto-mode/SKILL.md` lists every principle with when it applies.
 - **Everything else:** the skills the harness lists. Read those through the Skill tool, or by path for a subagent.
 
@@ -33,7 +34,8 @@ Skip it for a lookup, a one-step change, or a subagent sent only to find or read
 | A second round failing the same way (a fix, a trial, a prompt version) | attack-the-premise | |
 | Migrating or deleting | migrate-callers-then-delete-legacy-apis, make-operations-idempotent, sequence-verifiable-units | |
 | Trusting or reporting a number | explain-the-number | benchmark-checklist (read by path, in `<pstack>/skills/`) |
-| Briefing a builder | guard-the-context-window | |
+| Briefing a builder | guard-the-context-window; add guard-against-proxy-collapse (bundled) for directors, critics, or multi-round loops | |
+| Starting an autonomous run, multi-round polish, or a critic/review loop | guard-against-proxy-collapse (bundled), experience-first, prove-it-works | weed-audit (for final review of long runs) |
 | Declaring done | prove-it-works | |
 | Writing or editing what steers an agent: a skill, an agent file, `AGENTS.md` or `CLAUDE.md`, rules, role prompts | subtract-before-you-add | skill-shaper:skill-shaper. Its newcomer test, baseline run and description rules hold for any of these, not only skills |
 

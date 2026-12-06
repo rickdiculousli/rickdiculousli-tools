@@ -1,7 +1,7 @@
 {
   "name": "weed-audit",
-  "version": "0.1.3",
-  "description": "weed-audit skill: audits an autonomous run or large diff for weeds—unapproved rules and judgments an agent replicated across a repo.",
+  "version": "0.2.0",
+  "description": "weed-audit skill: audits a long autonomous or multi-agent run for weeds and proxy collapse, prompting for confirmation when triggered automatically.",
   "author": {
     "name": "Rick Li"
   },

@@ -45,12 +45,12 @@ See [verification evidence and scope](docs/verification.md).
 | `yt-transcript` | `yt-transcript` skill: timestamped YouTube transcript from captions, auto-captions or the audio (Parakeet, with Whisper for languages Parakeet lacks and on Intel Macs) |
 | `method` | `writing-plans` skill: an implementation plan from a spec, copied verbatim from upstream |
 | `pocock` | Matt Pocock's engineering and planning skills, copied verbatim from upstream: `grill-me` and `grilling` (a relentless interview to stress-test a plan), `grill-with-docs`, `domain-modeling`, `codebase-design`, `improve-codebase-architecture`, `retro` and `wayfinder` |
-| `pick-principles` | `pick-principles` skill: at a phase change in nontrivial code work, picks and reads the principles and skills that fit and writes them into builder briefs |
+| `pick-principles` | `pick-principles` skill: at a phase change in nontrivial code work, picks and reads the principles (bundled and pstack) and skills that fit and writes them into builder briefs |
 | `skill-shaper` | `skill-shaper` skill: creates a new agent skill or reshapes one that triggers on the wrong requests, adapted from upstream |
 | `hillclimb` | `hillclimb` skill: improves a piece of work round by round until fresh LLM judges, one per aspect, score each chosen aspect at its target out of 10 |
 | `ui-onboarding` | `ui-onboarding` skill: explores a project and the available design skills, evaluates each against it, and installs the best two or three as project skills |
 | `context-nudge` | `track-context` skill: a box-wide watcher tells a long Claude Code, Codex or Antigravity session its context at thresholds, and how to compact and resume |
-| `weed-audit` | `weed-audit` skill: read-only audit of an autonomous run or large diff for weeds—unilateral ironclad rules, hard refusals, silent filters, and self-locking tests replicated without user sign-off |
+| `weed-audit` | `weed-audit` skill: read-only audit of a long autonomous or multi-agent run for weeds and proxy collapse; prompts the user to confirm when triggered automatically |
 | `anti-slop` | `lean-chat` output style for Claude Code chat replies; `architecture-doc`, `readme-doc`, `spec-doc` and `runbook-doc` skills, each with its in-scope and out-of-scope lists; `review-doc` skill and `doc-reviewer` agent: a second pass on a Markdown doc by an editor that sees only the file and its doc type |
 
 ## Visual audit reports
@@ -144,9 +144,9 @@ plugins/pocock/update.sh --to mattpocock/skills=HEAD               # move to ups
 ## Pick principles
 
 `pick-principles` is authored here. At a phase change in nontrivial code work (before designing,
-building, debugging, migrating or deleting code, or briefing a builder) it picks the
+building, debugging, migrating or deleting code, starting an autonomous or polish loop, or briefing a builder) it picks the
 few installed principles and skills that fit, reads them, applies them and writes them, with their
-paths, into builder briefs. It reads pstack's principle skills by path from the newest installed
+paths, into builder briefs. It ships bundled principles beside its `SKILL.md` (including `guard-against-proxy-collapse`), reads pstack's principle skills by path from the newest installed
 pstack version, and names `pocock` and `method` skills. It is `/pick-principles:pick-principles` in
 Claude Code; bmesh's `core` rule set makes it fire without being named in repos that have it.
 
@@ -208,7 +208,7 @@ its session until it exits, and the daemon takes the session over within 30 seco
 
 ## Weed audit
 
-`weed-audit` is authored here. It runs a read-only audit of an autonomous agent run or large diff to surface **weeds**: unilateral ironclad rules, hard refusals, silent filters, baked-in value judgments, self-locking tests, and unowned live-state side effects that proactive agents replicate across code, prompts, hooks, and docs without explicit user sign-off. It is explicit-only (`/weed-audit:weed-audit` in Claude Code, `$weed-audit` in Codex) and does not activate automatically.
+`weed-audit` is authored here. It runs a read-only audit of a long autonomous or multi-agent run to surface **weeds** (unilateral ironclad rules, hard refusals, silent filters, baked-in value judgments, self-locking tests, and unowned live-state side effects) and **proxy collapse** (polishing an easily measured proxy while starving core dimensions of the user's goal). It can be invoked directly (`/weed-audit:weed-audit` in Claude Code, `$weed-audit` in Codex) or auto-trigger before closing an autonomous orchestrator session, in which case it asks the user to confirm before reading the diff or spawning subagents.
 
 ## Anti-slop
 

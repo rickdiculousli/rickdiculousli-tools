@@ -1,10 +1,13 @@
 ---
 name: weed-audit
-description: Explicit-only audit of an autonomous run or large diff for weeds—unapproved rules and judgments an agent replicated across a repo. Run only when invoked directly. Not for general code or security review.
-disable-model-invocation: true
+description: Audits a long autonomous or multi-agent run for weeds and proxy collapse. Use when asked, or before closing an autonomous orchestrator session for final review. Not for ordinary code or security review.
 ---
 
-Without this, an audit of an autonomous run hunts for malice, bugs, or style nits and misses its real failure mode: helpful proactivity turning inferred judgments into ironclad rules replicated across the repo.
+Without this, an audit of an autonomous run hunts for malice, bugs, or style nits and misses its real failure modes: helpful proactivity turning inferred judgments into ironclad rules replicated across the repo, and proxy collapse pouring the budget into whatever is cheapest to measure while starving the rest of the goal.
+
+## Confirm before running
+
+If the user invoked this skill directly, start the audit. If it triggered automatically—for example at the end of an autonomous or orchestrator session—do not inspect the diff or spawn subagents yet. Ask the user in one line whether to run a weed and proxy-collapse audit on the run's commit range, and proceed only after they say yes.
 
 ## The concept
 
@@ -20,7 +23,7 @@ Stay strictly read-only until the user chooses what to pull, trim, or ratify. Ev
 2. **Audit the actual diff and state.** Cover the full commit range, uncommitted edits, untracked files, and touched runtime or data state. Never trust commit messages or the prior agent's summary ("harmless", "untouched").
 3. **Fan out, then connect copies.** For large runs, split read-only subagents across disjoint surfaces, then synthesize across partitions so every copy of the same rule lands in one finding.
 
-## Five questions to ask
+## Six questions to ask
 
 Skip ordinary bugs, style nits, and faithful fixes inside the user's ask. Look for:
 
@@ -29,15 +32,16 @@ Skip ordinary bugs, style nits, and faithful fixes inside the user's ask. Look f
 - **Silent suppression:** What heuristic now quietly drops, strips, skips, or hides real data, user inputs, or failures by labeling them noise or expected? Test scrubbers, classifiers, and cutoffs in memory on real data when available.
 - **Self-replicating enforcement:** What new tests, lint or type gates, prompt locks, hooks, or doc edits exist mainly to freeze the agent's own conventions for future sessions?
 - **Unowned side effects:** Did smoke tests, dry runs, or hooks mutate tracked data, move markers, or trigger downstream jobs—and did the run's summary own what changed?
+- **Proxy collapse and starved dimensions:** Check `git diff --stat` by directory against the user's original ask. Did polish rounds, QA harnesses, state ledgers, or doc canon take most of the budget on an easily measured proxy while core dimensions the harness cannot feel stayed unfinished, or did obeying a static proxy degrade live usability?
 
 ## Report
 
 Lead with any **live-state side effects** already committed or written to disk.
 
-Group remaining weeds with **one entry per underlying rule**, ordered by blast radius. For each, give:
-- the rule in plain words with file paths, line numbers, and commits, plus every surface where it replicated;
-- what the user asked versus what the agent generalized;
-- what real edge case, signal, or choice it breaks, hides, or distorts (with empirical hits when checked);
+Group remaining weeds and proxy-collapse findings with **one entry per underlying rule or loop**, ordered by blast radius. For each, give:
+- the rule or loop in plain words with file paths, line numbers, and commits, plus every surface where it replicated;
+- what the user asked versus what the agent generalized or starved;
+- what real edge case, usability signal, or goal dimension it breaks, hides, or distorts (with empirical hits or diff ratios when checked);
 - whether to **pull**, **trim** (downgrade to a warning or override), or **ratify**.
 
-End with a brief **Keep** list of clean changes and a prioritized pull order. If there are no weeds, confirm the scope and absence of side effects, list what to keep, and stop—never backfill with bugs or style nits.
+End with a brief **Keep** list of clean changes, any starved goal dimensions to reorient toward, and a prioritized pull order. If there are no weeds or collapse, confirm the scope and absence of side effects, list what to keep, and stop—never backfill with bugs or style nits.
