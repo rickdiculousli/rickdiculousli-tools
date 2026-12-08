@@ -1,6 +1,6 @@
 {
   "name": "pick-principles",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "pick-principles skill: at a phase change in nontrivial code work, picks and reads the few installed principles and skills that fit, applies them, and writes them into builder briefs.",
   "author": {
     "name": "Rick Li"

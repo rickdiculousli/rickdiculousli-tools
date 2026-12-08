@@ -27,11 +27,11 @@ Skip it for a lookup, a one-step change, or a subagent sent only to find or read
 
 | Threshold | Principles | Skills |
 |---|---|---|
-| Starting a design, or fitting a new requirement into one | redesign-from-first-principles, model-the-domain, foundational-thinking; exhaust-the-design-space when there's no precedent | pocock:grilling with pocock:domain-modeling, pocock:codebase-design |
+| Starting a design, or fitting a new requirement into one | redesign-from-first-principles, model-the-domain, foundational-thinking; add explicit-state-machines (bundled) for lifecycles, concurrent actors, durable approvals/undo, or dual-path sync; exhaust-the-design-space when there's no precedent | pocock:grilling with pocock:domain-modeling, pocock:codebase-design |
 | Design → spec or plan | sequence-verifiable-units, outcome-oriented-execution | method:writing-plans |
 | Design → build | subtract-before-you-add, laziness-protocol, build-the-lever, prove-it-works | pocock:codebase-design |
 | Debugging | fix-root-causes | |
-| A second round failing the same way (a fix, a trial, a prompt version) | attack-the-premise | |
+| A second round failing the same way (a fix, a trial, a prompt version) | attack-the-premise; add explicit-state-machines (bundled) when fixes keep catching new interleavings or adding guard flags | |
 | Migrating or deleting | migrate-callers-then-delete-legacy-apis, make-operations-idempotent, sequence-verifiable-units | |
 | Trusting or reporting a number | explain-the-number | benchmark-checklist (read by path, in `<pstack>/skills/`) |
 | Briefing a builder | guard-the-context-window; add guard-against-proxy-collapse (bundled) for directors, critics, or multi-round loops | |

@@ -146,7 +146,7 @@ plugins/pocock/update.sh --to mattpocock/skills=HEAD               # move to ups
 `pick-principles` is authored here. At a phase change in nontrivial code work (before designing,
 building, debugging, migrating or deleting code, starting an autonomous or polish loop, or briefing a builder) it picks the
 few installed principles and skills that fit, reads them, applies them and writes them, with their
-paths, into builder briefs. It ships bundled principles beside its `SKILL.md` (including `guard-against-proxy-collapse`), reads pstack's principle skills by path from the newest installed
+paths, into builder briefs. It ships bundled principles beside its `SKILL.md` (including `guard-against-proxy-collapse` and `explicit-state-machines`), reads pstack's principle skills by path from the newest installed
 pstack version, and names `pocock` and `method` skills. It is `/pick-principles:pick-principles` in
 Claude Code; bmesh's `core` rule set makes it fire without being named in repos that have it.
 
