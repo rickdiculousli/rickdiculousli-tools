@@ -20,7 +20,7 @@ Skip it for a lookup, a one-step change, or a subagent sent only to find or read
 ## Where they live
 
 - **Bundled principles:** `principles/<name>.md` beside this `SKILL.md`. Resolve its directory from the path you read this file at, and pass builders the full absolute path.
-- **pstack principles:** `<pstack>/skills/principle-<name>/SKILL.md`, where `<pstack>` is the newest of `~/.claude/plugins/cache/cursor-plugins/pstack/*/`. Find it with `ls -d ~/.claude/plugins/cache/cursor-plugins/pstack/*/ | sort -V | tail -1`. They aren't invocable as skills in Claude Code, so read them by path. For picks the table misses, the `## Principles` section of `<pstack>/skills/poteto-mode/SKILL.md` lists every principle with when it applies.
+- **pstack principles:** `<pstack>/skills/principle-<name>/SKILL.md`, where `<pstack>` is the newest of `~/.claude/plugins/cache/cursor-plugins/pstack/*/`. Find it with `ls -d ~/.claude/plugins/cache/cursor-plugins/pstack/*/ | sort -V | tail -1`. They aren't invocable as skills in Claude Code, so read them by path. For picks the table misses, the `## Principles` section of `<pstack>/skills/poteto-mode/SKILL.md` lists every principle with when it applies. If no pstack directory exists, ask the user to install it (`claude plugin marketplace add cursor/plugins`, then `claude plugin install pstack@cursor-plugins`); if they decline, pick from the bundled principles and listed skills only.
 - **Everything else:** the skills the harness lists. Read those through the Skill tool, or by path for a subagent.
 
 ## Thresholds and the usual picks

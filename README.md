@@ -150,6 +150,34 @@ paths, into builder briefs. It ships bundled principles beside its `SKILL.md` (i
 pstack version, and names `pocock` and `method` skills. It is `/pick-principles:pick-principles` in
 Claude Code; bmesh's `core` rule set makes it fire without being named in repos that have it.
 
+Full setup in Claude Code:
+
+1. Install pstack, which supplies most of the principles the skill picks from. The skill reads
+   them by path from the plugin cache, so pstack can stay disabled if you don't want its own
+   skills listed. Without pstack, the skill asks you to install it.
+
+   ```sh
+   claude plugin marketplace add cursor/plugins
+   claude plugin install pstack@cursor-plugins
+   ```
+
+2. Install the plugins whose skills it routes to:
+
+   ```sh
+   claude plugin install pick-principles@rickdiculousli-tools
+   claude plugin install pocock@rickdiculousli-tools
+   claude plugin install method@rickdiculousli-tools
+   claude plugin install skill-shaper@rickdiculousli-tools
+   claude plugin install weed-audit@rickdiculousli-tools
+   ```
+
+3. In a repo without bmesh's `core` rule set, add this line to its `AGENTS.md` or `CLAUDE.md`
+   so the skill fires at each threshold rather than only when its description happens to match:
+
+   ```md
+   - When the `pick-principles` skill is installed, use it before designing, building, debugging, migrating or deleting, or briefing a builder.
+   ```
+
 ## Skill shaper
 
 `skill-shaper` carries the `skill-shaper` skill and its `references/placement.md`, adapted from
