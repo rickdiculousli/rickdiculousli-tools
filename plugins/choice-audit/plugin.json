@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "choice-audit",
+  "version": "0.1.0",
+  "description": "Weekly T3 automation and skill that extracts the past 7 days of user choices, identifies recurring principles, and proposes high-precision deterministic rules or standing directions.",
+  "author": { "name": "Rick Li" },
+  "keywords": ["automation", "choices", "principles", "rules", "t3", "weekly"]
+}
