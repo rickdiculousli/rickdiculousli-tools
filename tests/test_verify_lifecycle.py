@@ -1,12 +1,23 @@
+import io
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 from scripts.sync_marketplaces import load_catalog
-from scripts.verify_lifecycle import compare_tree, missing_inventory, plugin_agents, scratch_root, verify_host
+from scripts.verify_lifecycle import (
+    compare_tree,
+    main as verify_main,
+    missing_inventory,
+    plugin_agents,
+    scratch_root,
+    select_changed_plugins,
+    verify_host,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -182,10 +193,6 @@ class CompareTreeTests(unittest.TestCase):
         self.assertEqual(compare_tree(self.expected, self.source, self.installed), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ScratchRootTests(unittest.TestCase):
     """Disposable profiles live under the XDG cache, never the system temp directory."""
     home = Path("/home/someone")
@@ -209,3 +216,184 @@ class ScratchRootTests(unittest.TestCase):
 
     def test_never_the_system_temp_directory(self):
         self.assertFalse(str(scratch_root({"TMPDIR": "/tmp"}, self.home, "posix")).startswith("/tmp"))
+
+
+class ChangedSelectionTests(unittest.TestCase):
+    CATALOG = ["alpha", "beta", "gamma"]
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.repo = Path(self.temp.name) / "repo"
+        self.repo.mkdir()
+        self.git("init", "-b", "main")
+        self.git("config", "user.email", "test@example.com")
+        self.git("config", "user.name", "Test")
+        self.write("catalog.json", "{}\n")
+        self.write("docs/notes.md", "notes\n")
+        for name in self.CATALOG:
+            self.write(f"plugins/{name}/plugin.json", f'{{"name": "{name}"}}\n')
+        self.git("add", ".")
+        self.git("commit", "-m", "init")
+
+    def git(self, *args: str) -> str:
+        result = subprocess.run(["git", "-C", str(self.repo), *args], text=True, capture_output=True, check=True)
+        return result.stdout.strip()
+
+    def write(self, relative: str, content: str) -> None:
+        path = self.repo / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def test_clean_main_falls_back_to_all_plugins(self):
+        self.assertEqual(select_changed_plugins(self.repo, self.CATALOG), self.CATALOG)
+
+    def test_missing_base_ref_falls_back_to_all_plugins(self):
+        self.git("branch", "-m", "main", "trunk")
+        self.write("docs/notes.md", "edited\n")
+        self.assertEqual(select_changed_plugins(self.repo, self.CATALOG), self.CATALOG)
+
+    def test_single_plugin_change_selects_only_that_plugin(self):
+        self.git("checkout", "-b", "feature")
+        self.write("plugins/beta/skills/demo/SKILL.md", "updated\n")
+        self.write("tests/test_beta.py", "pass\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "update beta")
+        self.assertEqual(select_changed_plugins(self.repo, self.CATALOG), ["beta"])
+
+    def test_staged_unstaged_and_untracked_plugin_changes_preserve_catalog_order(self):
+        self.write("plugins/gamma/plugin.json", '{"name": "gamma", "v": 2}\n')
+        self.git("add", "plugins/gamma/plugin.json")
+        self.write("plugins/alpha/new.md", "untracked\n")
+        self.assertEqual(select_changed_plugins(self.repo, self.CATALOG), ["alpha", "gamma"])
+
+    def test_global_and_packaging_files_fall_back_to_all_plugins(self):
+        global_cases = (
+            "catalog.json",
+            "scripts/verify_lifecycle.py",
+            "scripts/sync_marketplaces.py",
+            ".claude-plugin/marketplace.json",
+            ".agents/plugins/marketplace.json",
+        )
+        for relative in global_cases:
+            with self.subTest(relative=relative):
+                self.git("checkout", "--", ".")
+                self.git("clean", "-fd")
+                self.write(relative, "changed\n")
+                self.assertEqual(select_changed_plugins(self.repo, self.CATALOG), self.CATALOG)
+
+    def test_docs_tests_and_retired_only_skip(self):
+        self.write("docs/notes.md", "updated\n")
+        self.write("tests/test_example.py", "pass\n")
+        self.write("retired/old/README.md", "old\n")
+        self.assertEqual(select_changed_plugins(self.repo, self.CATALOG), [])
+
+    def test_origin_main_tracks_local_commits_on_main(self):
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("plugins/beta/skills/demo/SKILL.md", "local commit\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "local main commit")
+        self.assertEqual(select_changed_plugins(self.repo, self.CATALOG), ["beta"])
+
+
+class ParallelAndSubsetTests(unittest.TestCase):
+    def test_parallel_hosts_run_concurrently_and_preserve_order(self):
+        hosts = ["codex", "claude", "antigravity"]
+        barrier = threading.Barrier(len(hosts), timeout=5)
+        finish_order = []
+
+        def fake_verify(host, root, profile, selected_plugins=None):
+            self.assertTrue(profile.is_dir())
+            barrier.wait()
+            if host == "codex":
+                threading.Event().wait(0.05)
+            elif host == "claude":
+                threading.Event().wait(0.02)
+            finish_order.append(host)
+            return {"host": host, "passed": True, "version": f"{host}-1.0", "stages": [], "commands": [], "cleanup_errors": []}
+
+        with tempfile.TemporaryDirectory() as temp:
+            report_path = Path(temp) / "report.json"
+            scratch = Path(temp) / "scratch"
+            with patch("scripts.verify_lifecycle.verify_host", side_effect=fake_verify), \
+                    patch("sys.stdout", new_callable=io.StringIO):
+                code = verify_main(["--hosts", *hosts, "--scratch", str(scratch), "--report", str(report_path)])
+            self.assertEqual(code, 0)
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertTrue(report["passed"])
+        self.assertEqual([item["host"] for item in report["hosts"]], hosts)
+        self.assertEqual(len(finish_order), len(hosts))
+
+    def test_changed_skip_writes_valid_report_without_running_hosts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report_path = Path(temp) / "report.json"
+            stdout = io.StringIO()
+            with patch("scripts.verify_lifecycle.select_changed_plugins", return_value=[]), \
+                    patch("scripts.verify_lifecycle.verify_host") as verify_mock, \
+                    patch("sys.stdout", stdout):
+                code = verify_main(["--changed", "--report", str(report_path)])
+            self.assertEqual(code, 0)
+            verify_mock.assert_not_called()
+            self.assertIn("Skipping", stdout.getvalue())
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertTrue(report["passed"])
+        self.assertTrue(report["skipped"])
+        self.assertEqual(report["hosts"], [])
+
+    def test_subset_plugin_verification_still_discovers_all_and_installs_subset(self):
+        with tempfile.TemporaryDirectory() as temp:
+            profile = Path(temp)
+            registered = False
+            installed: list[dict] = []
+            installed_ids: list[str] = []
+            removed_ids: list[str] = []
+            _, entries = load_catalog(ROOT)
+
+            def fake_codex(args, env, cwd):
+                nonlocal registered
+                flags = args[1:]
+                output: object = {}
+                if flags == ["--version"]:
+                    output = "codex-cli 0.160.1"
+                elif flags[:3] == ["plugin", "marketplace", "add"]:
+                    registered = True
+                    (profile / "config.toml").write_text('[marketplaces.rickdiculousli-tools]\nsource_type = "local"\n')
+                    output = {"marketplaceName": MARKETPLACE, "installedRoot": str(ROOT)}
+                elif flags[:3] == ["plugin", "marketplace", "list"]:
+                    output = {"marketplaces": [{"name": MARKETPLACE, "root": str(ROOT)}] if registered else []}
+                elif flags[:2] == ["plugin", "list"]:
+                    output = {
+                        "installed": list(installed),
+                        "available": [
+                            {"pluginId": f"{m['name']}@{MARKETPLACE}", "name": m["name"], "installed": False, "enabled": False}
+                            for _, m in entries
+                        ],
+                    }
+                elif flags[:2] == ["plugin", "add"]:
+                    identity = flags[2]
+                    name = identity.split("@", 1)[0]
+                    installed_ids.append(identity)
+                    dest = profile / "plugins/cache" / name
+                    shutil.copytree(ROOT / "plugins" / name, dest)
+                    installed.append({"pluginId": identity, "enabled": True, "installedPath": str(dest)})
+                    output = {"pluginId": identity, "installedPath": str(dest)}
+                elif flags[:2] == ["plugin", "remove"]:
+                    identity = flags[2]
+                    removed_ids.append(identity)
+                    installed[:] = [item for item in installed if item["pluginId"] != identity]
+                elif flags[:3] == ["plugin", "marketplace", "remove"]:
+                    registered = False
+                return subprocess.CompletedProcess(args, 0, output if isinstance(output, str) else json.dumps(output), "")
+
+            with patch("scripts.verify_lifecycle.shutil.which", return_value="/test/codex"), \
+                    patch("scripts.verify_lifecycle.run_command", side_effect=fake_codex):
+                result = verify_host("codex", ROOT, profile, selected_plugins=["hello-world"])
+        self.assertTrue(result["passed"], result.get("error"))
+        self.assertIn("all_plugins_discovered", result["stages"])
+        self.assertEqual(installed_ids, [PLUGIN_ID])
+        self.assertEqual(removed_ids, [PLUGIN_ID])
+        self.assertEqual([p["pluginId"] for p in result["plugins"]], [PLUGIN_ID])
+
+
+if __name__ == "__main__":
+    unittest.main()

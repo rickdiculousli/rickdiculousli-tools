@@ -2,6 +2,7 @@
 """Verify both native plugin lifecycles in disposable configuration profiles."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -51,6 +52,72 @@ def require(condition: bool, message: str) -> None:
 
 HOST_DIRECTORIES = (".claude-plugin", ".codex-plugin")
 IGNORED_NAMES = ("__pycache__", ".DS_Store")
+GLOBAL_FILES = frozenset({
+    "catalog.json",
+    "scripts/sync_marketplaces.py",
+    "scripts/verify_lifecycle.py",
+})
+GLOBAL_PREFIXES = (".claude-plugin/", ".agents/")
+
+
+def is_global_path(path: str) -> bool:
+    return path in GLOBAL_FILES or path.startswith(GLOBAL_PREFIXES)
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", str(root), *args], text=True, capture_output=True)
+
+
+def changed_paths(root: Path) -> set[str] | None:
+    """Changed repo-relative POSIX paths vs origin/main (fallback main), or None if indeterminable."""
+    base_ref = None
+    for candidate in ("origin/main", "main"):
+        if _git(root, "rev-parse", "--verify", "--quiet", candidate).returncode == 0:
+            base_ref = candidate
+            break
+    if base_ref is None:
+        return None
+    merge_base = _git(root, "merge-base", base_ref, "HEAD")
+    if merge_base.returncode != 0 or not merge_base.stdout.strip():
+        return None
+    base = merge_base.stdout.strip()
+    paths: set[str] = set()
+    commands = (
+        ("diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD"),
+        ("diff", "--name-only", "--no-renames", "-z", "--cached"),
+        ("diff", "--name-only", "--no-renames", "-z"),
+        ("ls-files", "--others", "--exclude-standard", "-z"),
+    )
+    for args in commands:
+        result = _git(root, *args)
+        if result.returncode != 0:
+            return None
+        paths.update(item.replace("\\", "/") for item in result.stdout.split("\0") if item)
+    return paths
+
+
+def select_changed_plugins(root: Path, catalog_names: list[str]) -> list[str]:
+    """Return catalog plugin names to verify for --changed; an empty list means skip."""
+    paths = changed_paths(root)
+    if not paths or any(is_global_path(path) for path in paths):
+        return list(catalog_names)
+    known = set(catalog_names)
+    touched = {
+        parts[1]
+        for path in paths
+        if len(parts := path.split("/")) >= 2 and parts[0] == "plugins" and parts[1] in known
+    }
+    return [name for name in catalog_names if name in touched]
+
+
+def select_entries(entries: list[tuple[Path, dict]], selected_plugins: list[str] | None) -> list[tuple[Path, dict]]:
+    if selected_plugins is None:
+        return entries
+    known = {manifest["name"] for _, manifest in entries}
+    unknown = sorted(set(selected_plugins) - known)
+    require(not unknown, f"Unknown plugin(s): {', '.join(unknown)}")
+    wanted = set(selected_plugins)
+    return [(path, manifest) for path, manifest in entries if manifest["name"] in wanted]
 
 
 def tracked_files(root: Path, plugin: Path) -> list[str]:
@@ -111,7 +178,7 @@ def verify_installed_state(root, installed, name, profile, env):
     return None
 
 
-def verify_antigravity(root: Path, profile: Path) -> dict:
+def verify_antigravity(root: Path, profile: Path, selected_plugins: list[str] | None = None) -> dict:
     """Verify Antigravity native validation, install, file parity, and uninstall in an isolated HOME."""
     result = {"host": "antigravity", "passed": False, "stages": [], "commands": [], "cleanup_errors": []}
     installed_names: list[str] = []
@@ -144,6 +211,7 @@ def verify_antigravity(root: Path, profile: Path) -> dict:
         require(profile not in {Path.home(), Path.home() / ".gemini", Path.home() / ".gemini" / "config"},
                 "Refusing a normal user configuration directory")
         _, entries = load_catalog(root)
+        target_entries = select_entries(entries, selected_plugins)
         env = os.environ.copy()
         env["HOME"] = str(profile)
         work = profile / "work"
@@ -151,7 +219,7 @@ def verify_antigravity(root: Path, profile: Path) -> dict:
         result["version"] = command("version", "--version").strip()
 
         require(sync(root, check=True), "Generated marketplace metadata has drifted")
-        for path, _ in entries:
+        for path, _ in target_entries:
             command("validation", "plugin", "validate", str(root / path))
         result["stages"].append("validation")
 
@@ -159,7 +227,7 @@ def verify_antigravity(root: Path, profile: Path) -> dict:
         result["stages"].append("empty_profile")
 
         inspections = []
-        for path, manifest in entries:
+        for path, manifest in target_entries:
             name = manifest["name"]
             command("install", "plugin", "install", str(root / path))
             installed_names.append(name)
@@ -203,9 +271,9 @@ def verify_antigravity(root: Path, profile: Path) -> dict:
     return result
 
 
-def verify_host(host: str, root: Path, profile: Path) -> dict:
+def verify_host(host: str, root: Path, profile: Path, selected_plugins: list[str] | None = None) -> dict:
     if host == "antigravity":
-        return verify_antigravity(root, profile)
+        return verify_antigravity(root, profile, selected_plugins)
     result = {"host": host, "passed": False, "stages": [], "commands": [], "cleanup_errors": []}
     registered = False
     expected_ids = set()
@@ -252,6 +320,8 @@ def verify_host(host: str, root: Path, profile: Path) -> dict:
         catalog, entries = load_catalog(root)
         marketplace = catalog["name"]
         expected_ids = {f"{manifest['name']}@{marketplace}" for _, manifest in entries}
+        target_entries = select_entries(entries, selected_plugins)
+        target_ids = {f"{manifest['name']}@{marketplace}" for _, manifest in target_entries}
         env = os.environ.copy()
         env["CODEX_HOME" if host == "codex" else "CLAUDE_CONFIG_DIR"] = str(profile)
         if host == "codex":
@@ -265,7 +335,7 @@ def verify_host(host: str, root: Path, profile: Path) -> dict:
         require(sync(root, check=True), "Generated marketplace metadata has drifted")
         if host == "claude":
             command("validation", "plugin", "validate", str(root))
-            for path, _ in entries:
+            for path, _ in target_entries:
                 command("validation", "plugin", "validate", str(root / path))
                 command("validation", "plugin", "validate", str(root / path / "skills"))
         result["stages"].append("validation")
@@ -296,7 +366,7 @@ def verify_host(host: str, root: Path, profile: Path) -> dict:
         result["stages"].append("all_plugins_discovered")
 
         inspections = []
-        for path, manifest in entries:
+        for path, manifest in target_entries:
             identity = f"{manifest['name']}@{marketplace}"
             installed = json_command("install", "plugin", "add" if host == "codex" else "install", identity, "--json")
             state = plugins("installed_state")
@@ -323,7 +393,7 @@ def verify_host(host: str, root: Path, profile: Path) -> dict:
         result["plugins"] = inspections
         result["stages"].extend(["all_plugins_installed_and_enabled", "installed_files_verified"])
 
-        for identity in sorted(expected_ids):
+        for identity in sorted(target_ids):
             remove_plugin("uninstall", identity)
             state = plugins("uninstalled_state")
             require(identity not in {plugin_id(item) for item in state["installed"]},
@@ -362,7 +432,7 @@ def verify_host(host: str, root: Path, profile: Path) -> dict:
     return result
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, help="Write JSON evidence, including any failures")
     parser.add_argument("--scratch", type=Path,
@@ -372,22 +442,65 @@ def main() -> int:
         default_hosts.append('antigravity')
     parser.add_argument('--hosts', nargs='+', choices=('codex', 'claude', 'antigravity'), default=default_hosts,
                         help='Hosts to verify (default: codex, claude, plus antigravity when agy is on PATH)')
-    args = parser.parse_args()
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--plugins", nargs="+", metavar="NAME",
+                       help="Verify only the named catalog plugin(s) (marketplace discovery still checks all)")
+    scope.add_argument("--changed", action="store_true",
+                       help="Scope plugin lifecycle checks to plugins changed since origin/main (or main)")
+    args = parser.parse_args(argv)
+
+    _, entries = load_catalog(ROOT)
+    catalog_names = [manifest["name"] for _, manifest in entries]
+    selected_plugins: list[str] | None = None
+    if args.plugins is not None:
+        unknown = [name for name in args.plugins if name not in set(catalog_names)]
+        if unknown:
+            parser.error(f"Unknown plugin(s): {', '.join(unknown)}")
+        wanted = set(args.plugins)
+        selected_plugins = [name for name in catalog_names if name in wanted]
+    elif args.changed:
+        selected_plugins = select_changed_plugins(ROOT, catalog_names)
+
     report = {"verifiedAt": datetime.now(timezone.utc).isoformat(), "repository": str(ROOT), "hosts": []}
+    if selected_plugins is not None and not selected_plugins:
+        print("Skipping lifecycle verification: no catalog plugins or packaging files changed.", flush=True)
+        report["passed"] = True
+        report["skipped"] = True
+        if args.report:
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            print(f"Evidence: {args.report}")
+        return 0
+
+    if selected_plugins is not None and len(selected_plugins) < len(catalog_names):
+        report["plugins"] = selected_plugins
+        scope_note = f" ({len(selected_plugins)} plugin(s): {', '.join(selected_plugins)})"
+    else:
+        scope_note = ""
+
+    hosts = list(dict.fromkeys(args.hosts))
     root = args.scratch or scratch_root(dict(os.environ), Path.home())
     root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="profiles-", dir=root) as directory:
-        for host in args.hosts:
-            print(f"Verifying {host} marketplace and plugin lifecycle…", flush=True)
+        profiles: dict[str, Path] = {}
+        for host in hosts:
             profile = Path(directory) / host
             profile.mkdir()
-            result = verify_host(host, ROOT, profile)
-            report["hosts"].append(result)
-            print(f"{host}: {'PASS' if result['passed'] else 'FAIL'} ({result.get('version', 'version unavailable')})", flush=True)
-            if not result["passed"]:
-                print(result.get("error", "Cleanup failed"), file=sys.stderr)
-                for error in result["cleanup_errors"]:
-                    print(f"Cleanup: {error}", file=sys.stderr)
+            profiles[host] = profile
+        print(f"Verifying {', '.join(hosts)} marketplace and plugin lifecycle{scope_note}…", flush=True)
+        with ThreadPoolExecutor(max_workers=len(hosts)) as pool:
+            futures = {
+                host: pool.submit(verify_host, host, ROOT, profiles[host], selected_plugins)
+                for host in hosts
+            }
+            for host in hosts:
+                result = futures[host].result()
+                report["hosts"].append(result)
+                print(f"{host}: {'PASS' if result['passed'] else 'FAIL'} ({result.get('version', 'version unavailable')})", flush=True)
+                if not result["passed"]:
+                    print(result.get("error", "Cleanup failed"), file=sys.stderr)
+                    for error in result["cleanup_errors"]:
+                        print(f"Cleanup: {error}", file=sys.stderr)
     passed = all(host["passed"] for host in report["hosts"])
     report["passed"] = passed
     if args.report:
