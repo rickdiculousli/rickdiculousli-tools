@@ -29,12 +29,11 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 PLUGIN = "choice-audit"
 SCRIPT = Path(__file__).resolve()
-SKILL_MD = SCRIPT.parent.parent / "SKILL.md"
 PROMPT_MARKER = "[choice-audit]"
 NOISE_PREFIXES = (PROMPT_MARKER, "context-nudge:")
 DEFAULT_DAYS = 7
 DEFAULT_CALENDAR = "Sun *-*-* 19:00:00"
-DEFAULT_TITLE_PREFIX = "Weekly Choice Audit"
+DEFAULT_TITLE_PREFIX = "Weekly Choice Review"
 DEFAULT_MAX_USER_CHARS = 1200
 DEFAULT_MAX_CONTEXT_CHARS = 700
 DIGEST_RETENTION_DAYS = 30
@@ -674,7 +673,7 @@ def write_digest_file(data: dict, cache_dir: Path, now: datetime | None = None) 
 # --- Prompt & T3 thread launch ----------------------------------------------
 
 
-def build_thread_prompt(data: dict, digest_path: Path, skill_path: Path = SKILL_MD) -> str:
+def build_thread_prompt(data: dict, digest_path: Path) -> str:
     summary = data["summary"]
     days = data["days"]
     window = f"{data['window_start'][:10]} to {data['window_end'][:10]}"
@@ -685,21 +684,37 @@ def build_thread_prompt(data: dict, digest_path: Path, skill_path: Path = SKILL_
         else "No projects excluded."
     )
     return (
-        f"{PROMPT_MARKER} Weekly choice & rule audit ({window})\n\n"
-        f"Read and follow the skill at `{skill_path}`.\n\n"
-        f"Task:\n"
+        f"{PROMPT_MARKER} Weekly Choice Review ({window})\n\n"
         f"Analyze choices I've made in the past {days} days, identify consistent patterns/principles "
         f"that emerge, and propose deterministic rules or standing directions so I don't need to "
         f"repeat the same choices moving forward. Optimize for precision so every skip would be of "
         f"high confidence.\n\n"
-        f"Pre-extracted choice digest: `{digest_path}`\n"
+        f"## Input\n"
+        f"- Pre-extracted choice digest: `{digest_path}`\n"
         f"- Scope: {summary['thread_count']} user thread(s) across {summary['project_count']} project(s), "
         f"{summary['user_turn_count']} user turn(s), {summary['runtime_request_count']} resolved prompt(s).\n"
         f"- {excluded_note}\n"
-        f"- Use `t3_thread_read` on any cited `thread_id` in the digest when you need fuller context to verify "
-        f"a candidate pattern or check for counterexamples.\n"
-        f"- Keep this run read-only: present proposals for my approval rather than editing instruction files, "
-        f"hooks, or scripts directly.\n"
+        f"- Use `t3_thread_read` on any cited `thread_id` in the digest when fuller context is needed to verify "
+        f"a candidate pattern or check for counterexamples.\n\n"
+        f"## Bar for proposals (precision over recall)\n"
+        f"- **Deduplicate first:** Read the target instruction files (global rules and each cited repo's `AGENTS.md`, "
+        f"`CLAUDE.md`, or hooks/scripts) before proposing. If a rule already exists and didn't fire, diagnose why "
+        f"and propose a tightening or mechanical check instead of a duplicate sentence.\n"
+        f"- **Counterexample check:** Search the full window for similar situations where I chose differently. "
+        f"Narrow the trigger condition until every observed choice fits with zero false positives, or demote to the watchlist.\n"
+        f"- **Scope discipline:** Do not generalize a single-repo preference into a global rule unless observed across "
+        f"at least two distinct repos or explicitly stated as universal.\n"
+        f"- **Deterministic first:** Prefer a mechanical rule (config default, CLI flag, script, hook, or check) over "
+        f"prose whenever a deterministic condition decides the outcome.\n"
+        f"- **No padding:** If nothing clears the precision bar this week, say so plainly and list only the watchlist.\n\n"
+        f"## Output (read-only until I approve)\n"
+        f"Do not edit instruction files, hooks, or scripts yet. Present:\n"
+        f"1. **Scope:** window, threads/choices reviewed, and excluded projects (names only).\n"
+        f"2. **High-confidence proposals** (numbered so I can reply e.g. \"apply 1 and 3\"): pattern & cited threads, "
+        f"deterministic mechanism vs. standing direction + exact target file/scope, exact minimal wording or change, "
+        f"and guardrail (when to still ask).\n"
+        f"3. **Existing rules that didn't fire** (if any): location, where bypassed, minimal fix.\n"
+        f"4. **Watchlist (keep asking):** under-evidenced or context-bound choices and what would promote each.\n"
     )
 
 

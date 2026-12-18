@@ -18,7 +18,6 @@
     "plugins/ui-onboarding",
     "plugins/context-nudge",
     "plugins/weed-audit",
-    "plugins/anti-slop",
-    "plugins/choice-audit"
+    "plugins/anti-slop"
   ]
 }

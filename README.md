@@ -23,7 +23,6 @@ the current user. Author and marketplace names are shared package identity.
 | `context-nudge` | Python 3.10+; nudges reach a T3 Code thread through the `t3` CLI on PATH |
 | `weed-audit` | Supported host (subagent support recommended for large diffs) |
 | `anti-slop` | Supported host; the output style and the `doc-reviewer` agent need Claude Code, and other hosts need subagents for `review-doc` |
-| `choice-audit` | Python 3.10+; launching T3 threads needs the `t3` CLI on PATH, and scheduling uses systemd (Linux) or launchd (macOS) |
 
 Recorded live quota/transcript checks cover Apple Silicon macOS and Ubuntu x86_64.
 Intel Mac speech-backend dependency selection is covered by a metadata regression test;
@@ -53,7 +52,6 @@ See [verification evidence and scope](docs/verification.md).
 | `context-nudge` | `track-context` skill: a box-wide watcher tells a long Claude Code, Codex or Antigravity session its context at thresholds, and how to compact and resume |
 | `weed-audit` | `weed-audit` skill: read-only audit of a long autonomous or multi-agent run for weeds and proxy collapse; prompts the user to confirm when triggered automatically |
 | `anti-slop` | `lean-chat` output style for Claude Code chat replies; `architecture-doc`, `readme-doc`, `spec-doc` and `runbook-doc` skills, each with its in-scope and out-of-scope lists; `review-doc` skill and `doc-reviewer` agent: a second pass on a Markdown doc by an editor that sees only the file and its doc type |
-| `choice-audit` | `choice-audit` skill and CLI: extracts the past 7 days of T3 user choices and resolved prompts read-only, launches a weekly T3 thread on an explicit model and effort, and installs/manages the weekly systemd or launchd schedule |
 
 ## Visual audit reports
 
@@ -272,27 +270,31 @@ four doc skills preloaded and only the `Read` and `Edit` tools. On other hosts `
 a new subagent with the same instructions. The reviewer edits the file in place, never changes a
 fact, command or code block, and reports each cut.
 
-## Choice audit
+## Standalone automations
 
-`choice-audit` is authored here. It wraps a recurring 7-day choice review into a read-only extractor, a T3 thread launcher that explicitly sets provider, model, and effort options, and a weekly schedule installer (systemd user timer on Linux, launchd LaunchAgent on macOS).
+Automations that run on a schedule and never need to trigger during interactive sessions live under `automations/` instead of `plugins/`, so they add zero skill context to regular threads.
+
+### Choice audit (`automations/choice_audit.py`)
+
+Extracts the past 7 days of T3 user choices and resolved prompts read-only, launches a weekly T3 thread on an explicit provider, model, and effort with the full precision-first review rubric inline in its prompt, and manages a weekly systemd user timer (Linux) or launchd LaunchAgent (macOS). Needs only Python 3.10+ (standard library) and `t3` on `PATH`.
 
 ```sh
 # Read-only extraction of the past 7 days of user turns and answered prompts
-python3 plugins/choice-audit/skills/choice-audit/scripts/choice_audit.py extract --days 7
+python3 automations/choice_audit.py extract --days 7
 
 # Preview the digest, prompt, and `t3 thread start` command without launching
-python3 plugins/choice-audit/skills/choice-audit/scripts/choice_audit.py run \
+python3 automations/choice_audit.py run \
   --provider antigravity --model gemini-4-neon --option thought_level=high \
   --project "$HOME/.t3/scratch" --dry-run
 
 # Save config and install/enable the weekly timer
-python3 plugins/choice-audit/skills/choice-audit/scripts/choice_audit.py schedule install \
+python3 automations/choice_audit.py schedule install \
   --provider antigravity --model gemini-4-neon --option thought_level=high \
   --project "$HOME/.t3/scratch" --calendar "Sun *-*-* 19:00:00" \
   --exclude-project private-notes
 
-python3 plugins/choice-audit/skills/choice-audit/scripts/choice_audit.py schedule status
-python3 plugins/choice-audit/skills/choice-audit/scripts/choice_audit.py schedule uninstall
+python3 automations/choice_audit.py schedule status
+python3 automations/choice_audit.py schedule uninstall
 ```
 
 Host configuration and run history live in `${XDG_STATE_HOME:-~/.local/state}/rickdiculousli-tools/choice-audit/` (`config.json`, `runs.jsonl`, `state.lock`, retaining the latest 104 runs). Pre-extracted digests live in `${XDG_CACHE_HOME:-~/.cache}/rickdiculousli-tools/choice-audit/digests/` and expire after 30 days.
@@ -321,7 +323,6 @@ claude plugin install ui-onboarding@rickdiculousli-tools
 claude plugin install context-nudge@rickdiculousli-tools
 claude plugin install weed-audit@rickdiculousli-tools
 claude plugin install anti-slop@rickdiculousli-tools
-claude plugin install choice-audit@rickdiculousli-tools
 claude plugin list --available --json
 claude plugin details visual-audit
 ```
@@ -348,7 +349,6 @@ codex plugin add ui-onboarding@rickdiculousli-tools
 codex plugin add context-nudge@rickdiculousli-tools
 codex plugin add weed-audit@rickdiculousli-tools
 codex plugin add anti-slop@rickdiculousli-tools
-codex plugin add choice-audit@rickdiculousli-tools
 codex plugin list --marketplace rickdiculousli-tools --available --json
 ```
 
@@ -395,7 +395,6 @@ claude plugin uninstall hillclimb@rickdiculousli-tools
 claude plugin uninstall ui-onboarding@rickdiculousli-tools
 claude plugin uninstall weed-audit@rickdiculousli-tools
 claude plugin uninstall anti-slop@rickdiculousli-tools
-claude plugin uninstall choice-audit@rickdiculousli-tools
 claude plugin marketplace remove rickdiculousli-tools
 
 codex plugin remove visual-audit@rickdiculousli-tools
@@ -412,7 +411,6 @@ codex plugin remove hillclimb@rickdiculousli-tools
 codex plugin remove ui-onboarding@rickdiculousli-tools
 codex plugin remove weed-audit@rickdiculousli-tools
 codex plugin remove anti-slop@rickdiculousli-tools
-codex plugin remove choice-audit@rickdiculousli-tools
 codex plugin marketplace remove rickdiculousli-tools
 ```
 

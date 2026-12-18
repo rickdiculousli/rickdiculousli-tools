@@ -12,9 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_PATH = (
-    ROOT / "plugins" / "choice-audit" / "skills" / "choice-audit" / "scripts" / "choice_audit.py"
-)
+SCRIPT_PATH = ROOT / "automations" / "choice_audit.py"
 
 SPEC = importlib.util.spec_from_file_location("choice_audit", SCRIPT_PATH)
 assert SPEC and SPEC.loader
@@ -512,6 +510,8 @@ class ChoiceAuditTests(unittest.TestCase):
             prompt = ca.build_thread_prompt(data, Path("/cache/digest.md"))
             self.assertIn("unmatched-vault", prompt)
             self.assertIn("private-notes", prompt)
+            self.assertIn("Deduplicate first", prompt)
+            self.assertNotIn("SKILL.md", prompt)
 
             # Consecutive user turn should not repeat the earlier assistant excerpt
             beta_proj = next(p for p in data["projects"] if p["title"] == "beta-service")
