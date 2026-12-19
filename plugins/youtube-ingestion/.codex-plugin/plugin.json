@@ -1,0 +1,18 @@
+{
+  "name": "youtube-ingestion",
+  "version": "0.1.0",
+  "description": "Ingest YouTube and other single-item video/audio URLs: compact video chunks for multimodal readers, or timestamped transcripts from captions or Parakeet/Whisper.",
+  "author": {
+    "name": "Rick Li"
+  },
+  "keywords": [
+    "youtube",
+    "video",
+    "media",
+    "transcript",
+    "multimodal",
+    "parakeet",
+    "whisper"
+  ],
+  "skills": "./skills/"
+}

@@ -63,19 +63,22 @@
       "source": "./plugins/quota"
     },
     {
-      "name": "yt-transcript",
-      "version": "0.3.0",
-      "description": "Fetch a YouTube video's timestamped transcript: captions first, then auto-captions, then Parakeet or Whisper.",
+      "name": "youtube-ingestion",
+      "version": "0.1.0",
+      "description": "Ingest YouTube and other single-item video/audio URLs: compact video chunks for multimodal readers, or timestamped transcripts from captions or Parakeet/Whisper.",
       "author": {
         "name": "Rick Li"
       },
       "keywords": [
         "youtube",
+        "video",
+        "media",
         "transcript",
+        "multimodal",
         "parakeet",
         "whisper"
       ],
-      "source": "./plugins/yt-transcript"
+      "source": "./plugins/youtube-ingestion"
     },
     {
       "name": "method",

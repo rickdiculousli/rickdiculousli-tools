@@ -50,10 +50,10 @@
       "category": "Productivity"
     },
     {
-      "name": "yt-transcript",
+      "name": "youtube-ingestion",
       "source": {
         "source": "local",
-        "path": "./plugins/yt-transcript"
+        "path": "./plugins/youtube-ingestion"
       },
       "policy": {
         "installation": "AVAILABLE",

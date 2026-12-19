@@ -9,7 +9,7 @@
     "plugins/repository-info",
     "plugins/visual-audit",
     "plugins/quota",
-    "plugins/yt-transcript",
+    "plugins/youtube-ingestion",
     "plugins/method",
     "plugins/skill-shaper",
     "plugins/pocock",

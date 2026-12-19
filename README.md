@@ -14,7 +14,7 @@ the current user. Author and marketplace names are shared package identity.
 | `hello-world`, `repository-info` | Claude Code or Codex with plugin support |
 | `visual-audit` | Supported host and Python 3.10+ |
 | `quota` | `uv`, Python 3.10+ (resolved by `uv`), network access, and your own Claude/Codex/Antigravity subscription login; Codex and Antigravity readings also need their CLIs (`codex`, `agy`) on PATH |
-| `yt-transcript` | `uv`, Python 3.10+ (resolved by `uv`), `ffmpeg` on PATH, and internet access for videos, dependencies, and models |
+| `youtube-ingestion` | `uv`, Python 3.10+ (resolved by `uv`), `ffmpeg` and `ffprobe` on PATH (for video chunks and audio fallback), and internet access for videos, dependencies, and models |
 | `method`, `pocock` | Supported host; `update.sh` needs `bash`, `git`, `diff` and access to GitHub |
 | `pick-principles` | Supported host; it reads pstack's principle skills when pstack is installed |
 | `skill-shaper` | Supported host |
@@ -42,7 +42,7 @@ See [verification evidence and scope](docs/verification.md).
 | `hello-world` | Greeting stub for testing installation |
 | `repository-info` | Informational stub describing this layout |
 | `quota` | `quota` skill: reads Claude, Codex, and Antigravity (Gemini) subscription usage (windows, Claude's per-model weekly limits, resets, weekly pace, projected unused, AI credits); numbers only |
-| `yt-transcript` | `yt-transcript` skill: timestamped YouTube transcript from captions, auto-captions or the audio (Parakeet, with Whisper for languages Parakeet lacks and on Intel Macs) |
+| `youtube-ingestion` | `youtube-ingestion` skill: ingests YouTube and other single-item video/audio URLs as compact video chunks (`<=480p @ 0.5 fps`, `<=20 min` / `<=16 MiB`) for multimodal readers, or timestamped transcripts from captions or Parakeet/Whisper |
 | `method` | `writing-plans` skill: an implementation plan from a spec, copied verbatim from upstream |
 | `pocock` | Matt Pocock's engineering and planning skills, copied verbatim from upstream: `grill-me` and `grilling` (a relentless interview to stress-test a plan), `grill-with-docs`, `domain-modeling`, `codebase-design`, `improve-codebase-architecture`, `retro` and `wayfinder` |
 | `pick-principles` | `pick-principles` skill: at a phase change in nontrivial code work, picks and reads the principles (bundled and pstack) and skills that fit and writes them into builder briefs |
@@ -73,22 +73,24 @@ To render a report by hand:
 python3 plugins/visual-audit/skills/audit-report/scripts/render_report.py report.json -o report.html
 ```
 
-## Quota and YouTube transcripts
+## Quota and YouTube ingestion
 
 Both are PEP 723 scripts run with `uv run --script`. `quota.py` has no dependencies;
-`yt_transcript.py` resolves `yt-dlp` and the speech backends for the platform on
-first run and needs `ffmpeg`. Parakeet takes English and other European languages:
-through MLX on Apple Silicon, through onnx-asr on CPU on Linux and Windows. Whisper
-takes the rest (MLX on Apple Silicon, faster-whisper on CPU elsewhere), and every
-language on Intel Macs, which have no current onnxruntime. Run these commands from any checkout location:
+`yt_ingest.py` depends only on `yt-dlp[default]` (using `ffmpeg`/`ffprobe` on PATH
+for `--mode video`) and invokes `yt_asr.py` lazily only when captions are missing
+and local speech recognition is needed. Parakeet takes English and other European
+languages (through MLX on Apple Silicon, through onnx-asr on CPU on Linux and
+Windows); Whisper takes the rest and every language on Intel Macs. Run these
+commands from any checkout location:
 
 ```sh
 uv run --script plugins/quota/skills/quota/scripts/quota.py --json
-uv run --script plugins/yt-transcript/skills/yt-transcript/scripts/yt_transcript.py <url>
+uv run --script plugins/youtube-ingestion/skills/youtube-ingestion/scripts/yt_ingest.py --mode video '<url>'
+uv run --script plugins/youtube-ingestion/skills/youtube-ingestion/scripts/yt_ingest.py --mode transcript '<url>'
 ```
 
 Quota readings are logged to `${XDG_STATE_HOME:-~/.local/state}/rickdiculousli-tools/quota/usage.jsonl`;
-transcripts go to `${XDG_CACHE_HOME:-~/.cache}/rickdiculousli-tools/youtube/<id>/`.
+ingested media chunks and transcripts go to `${XDG_CACHE_HOME:-~/.cache}/rickdiculousli-tools/youtube-ingestion/<id>/`.
 
 Installed skills run their bundled scripts directly. Other scripts should accept
 a configurable path to the installed script or to a checkout's
@@ -312,8 +314,7 @@ claude plugin install visual-audit@rickdiculousli-tools
 claude plugin install hello-world@rickdiculousli-tools
 claude plugin install repository-info@rickdiculousli-tools
 claude plugin install quota@rickdiculousli-tools
-claude plugin install quota@rickdiculousli-tools
-claude plugin install yt-transcript@rickdiculousli-tools
+claude plugin install youtube-ingestion@rickdiculousli-tools
 claude plugin install method@rickdiculousli-tools
 claude plugin install skill-shaper@rickdiculousli-tools
 claude plugin install pocock@rickdiculousli-tools
@@ -338,8 +339,7 @@ codex plugin add visual-audit@rickdiculousli-tools
 codex plugin add hello-world@rickdiculousli-tools
 codex plugin add repository-info@rickdiculousli-tools
 codex plugin add quota@rickdiculousli-tools
-codex plugin add quota@rickdiculousli-tools
-codex plugin add yt-transcript@rickdiculousli-tools
+codex plugin add youtube-ingestion@rickdiculousli-tools
 codex plugin add method@rickdiculousli-tools
 codex plugin add skill-shaper@rickdiculousli-tools
 codex plugin add pocock@rickdiculousli-tools
@@ -365,7 +365,7 @@ Point `~/.gemini/config/plugins.json` directly at `plugins/` so every `git pull`
   "entries": [
     {
       "path": "~/repos/rickdiculousli-tools/plugins",
-      "include_only": ["quota", "yt-transcript", "method", "skill-shaper", "pocock", "pick-principles", "context-nudge", "weed-audit"]
+      "include_only": ["quota", "youtube-ingestion", "method", "skill-shaper", "pocock", "pick-principles", "context-nudge", "weed-audit"]
     }
   ]
 }
@@ -385,8 +385,7 @@ claude plugin uninstall visual-audit@rickdiculousli-tools
 claude plugin uninstall hello-world@rickdiculousli-tools
 claude plugin uninstall repository-info@rickdiculousli-tools
 claude plugin uninstall quota@rickdiculousli-tools
-claude plugin uninstall quota@rickdiculousli-tools
-claude plugin uninstall yt-transcript@rickdiculousli-tools
+claude plugin uninstall youtube-ingestion@rickdiculousli-tools
 claude plugin uninstall method@rickdiculousli-tools
 claude plugin uninstall skill-shaper@rickdiculousli-tools
 claude plugin uninstall pocock@rickdiculousli-tools
@@ -401,8 +400,7 @@ codex plugin remove visual-audit@rickdiculousli-tools
 codex plugin remove hello-world@rickdiculousli-tools
 codex plugin remove repository-info@rickdiculousli-tools
 codex plugin remove quota@rickdiculousli-tools
-codex plugin remove quota@rickdiculousli-tools
-codex plugin remove yt-transcript@rickdiculousli-tools
+codex plugin remove youtube-ingestion@rickdiculousli-tools
 codex plugin remove method@rickdiculousli-tools
 codex plugin remove skill-shaper@rickdiculousli-tools
 codex plugin remove pocock@rickdiculousli-tools
@@ -440,7 +438,7 @@ tests/                               # generator, verifier, and renderer tests
 ```
 
 `visual-audit` ships its renderer, templates, and references inside its skill
-folder; `quota` and `yt-transcript` ship their PEP 723 scripts the same way, and `method`
+folder; `quota` and `youtube-ingestion` ship their PEP 723 scripts the same way, and `method`
 and `pocock` their `UPSTREAM` pins and `update.sh` at the plugin root. `hello-world` and `repository-info` are stubs. The stubs and audit renderer work
 without credentials or external services. Quota uses provider logins/services;
 transcripts download from YouTube and model/package hosts. The adapters share identity and content, while translating the hosts'
