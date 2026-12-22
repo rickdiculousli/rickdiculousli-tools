@@ -2,7 +2,7 @@
 # fresh session (eight single reviewers of either family each caught a six-defect
 # fixture whole); a rote change is done on verify alone.
 mode = "pooled"
-models = ["claude-opus-5-5"]
+models = ["claude-opus-5-6"]
 allow = ["Bash(git diff:*)", "Bash(git log:*)"]
 prompt = """
 Review the change at this commit as the engineer who is paged when it breaks.
