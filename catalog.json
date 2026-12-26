@@ -18,6 +18,7 @@
     "plugins/ui-onboarding",
     "plugins/context-nudge",
     "plugins/weed-audit",
-    "plugins/anti-slop"
+    "plugins/anti-slop",
+    "plugins/ablate-text"
   ]
 }

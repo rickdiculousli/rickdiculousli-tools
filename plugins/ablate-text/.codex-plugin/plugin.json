@@ -1,0 +1,16 @@
+{
+  "name": "ablate-text",
+  "version": "0.1.0",
+  "description": "ablate-text skill: audits agent-facing docs, skills, and AGENTS.md, codifies enforceable rules into types, lints, and tests, and runs isolated A/B ablations to prune text that does not earn its context window.",
+  "author": {
+    "name": "Rick Li"
+  },
+  "keywords": [
+    "ablation",
+    "docs",
+    "context",
+    "lints",
+    "agents"
+  ],
+  "skills": "./skills/"
+}

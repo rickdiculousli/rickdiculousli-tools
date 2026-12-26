@@ -23,6 +23,7 @@ the current user. Author and marketplace names are shared package identity.
 | `context-nudge` | Python 3.10+; nudges reach a T3 Code thread through the `t3` CLI on PATH |
 | `weed-audit` | Supported host (subagent support recommended for large diffs) |
 | `anti-slop` | Supported host; the output style and the `doc-reviewer` agent need Claude Code, and other hosts need subagents for `review-doc` |
+| `ablate-text` | Supported host; ablation trials use an installed headless agent CLI (`claude` or `codex`) on PATH |
 
 Recorded live quota/transcript checks cover Apple Silicon macOS and Ubuntu x86_64.
 Intel Mac speech-backend dependency selection is covered by a metadata regression test;
@@ -52,6 +53,7 @@ See [verification evidence and scope](docs/verification.md).
 | `context-nudge` | `track-context` skill: a box-wide watcher tells a long Claude Code, Codex or Antigravity session its context at thresholds, and how to compact and resume |
 | `weed-audit` | `weed-audit` skill: read-only audit of a long autonomous or multi-agent run for weeds and proxy collapse; prompts the user to confirm when triggered automatically |
 | `anti-slop` | `lean-chat` output style for Claude Code chat replies; `architecture-doc`, `readme-doc`, `spec-doc` and `runbook-doc` skills, each with its in-scope and out-of-scope lists; `review-doc` skill and `doc-reviewer` agent: a second pass on a Markdown doc by an editor that sees only the file and its doc type |
+| `ablate-text` | `ablate-text` skill: audits agent-facing docs, skills, and `AGENTS.md`, codifies enforceable rules into types, lints, and tests, and runs isolated A/B ablations to prove what surviving text earns its context window |
 
 ## Visual audit reports
 
