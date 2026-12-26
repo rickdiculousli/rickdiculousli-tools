@@ -11,6 +11,13 @@ Model states and transitions explicitly before writing handlers whenever a featu
 - **Durable or reversible transitions:** approval/dismiss/undo flows, append-only logs, or external commits that can conflict, rebase, or fail halfway.
 - **Dual-path client sync:** an initial snapshot fetch racing a live stream or poll cursor over the same state.
 
+## Prove reachable transitions before touching code
+
+Before writing or refactoring handlers, list the `(state, event)` pairs the code can actually reach and cite the evidence for each—do not design for the full state-by-event matrix or speculative races.
+
+- **Cite the producing path for every edge:** name the caller, message, timer, or persisted state that triggers each transition. If no code path can produce an edge, do not add states, branches, or recovery logic to handle it—assert or reject it as unreachable instead of contorting the design around hypotheticals.
+- **Prove retry and concurrency reachability explicitly:** trace actual retry loops (client retries, crash/restart replay, duplicate delivery) and real concurrent actors (threads, workers, timers, shutdown paths) against existing locks, single-writer boundaries, and fencing tokens. Model only the interleavings that can actually occur; document which ones existing serialization already rules out.
+
 ## One module, one transition table
 
 - Represent mutually exclusive phases with an explicit enum (including in-flight and terminal phases such as `queued`, `running`, `aborting`, `reaped`, or `closed`) instead of parallel booleans.
@@ -25,4 +32,4 @@ Model states and transitions explicitly before writing handlers whenever a featu
 
 ## Stop-signal during review or debugging
 
-When a second fix or review round catches another race or illegal interleaving in the same subsystem, stop adding guard flags or `if` branches. Extract the implicit state machine, delete the scattered conditionals, and re-derive the handlers from the transition table.
+When a second fix or review round catches another race or illegal interleaving in the same subsystem, stop adding guard flags or `if` branches. Extract the implicit state machine from the reachable transitions proven in code, delete the scattered conditionals, and re-derive the handlers from the transition table.
