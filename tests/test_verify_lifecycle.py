@@ -395,5 +395,64 @@ class ParallelAndSubsetTests(unittest.TestCase):
         self.assertEqual([p["pluginId"] for p in result["plugins"]], [PLUGIN_ID])
 
 
+    def test_default_hosts_skip_missing_executables(self):
+        called: list[str] = []
+
+        def fake_which(name: str):
+            return f"/usr/bin/{name}" if name in {"claude", "agy"} else None
+
+        def fake_verify(host, root, profile, selected_plugins=None):
+            called.append(host)
+            return {"host": host, "passed": True, "version": f"{host}-1.0", "stages": [], "commands": [], "cleanup_errors": []}
+
+        with tempfile.TemporaryDirectory() as temp:
+            report_path = Path(temp) / "report.json"
+            scratch = Path(temp) / "scratch"
+            stdout = io.StringIO()
+            with patch("scripts.verify_lifecycle.shutil.which", side_effect=fake_which), \
+                    patch("scripts.verify_lifecycle.verify_host", side_effect=fake_verify), \
+                    patch("sys.stdout", stdout):
+                code = verify_main(["--scratch", str(scratch), "--report", str(report_path)])
+            self.assertEqual(code, 0)
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(called, ["claude", "antigravity"])
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["skippedHosts"], ["codex"])
+        self.assertIn("Skipping missing host(s): codex", stdout.getvalue())
+
+    def test_default_hosts_fail_when_no_host_cli_available(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report_path = Path(temp) / "report.json"
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with patch("scripts.verify_lifecycle.shutil.which", return_value=None), \
+                    patch("scripts.verify_lifecycle.verify_host") as verify_mock, \
+                    patch("sys.stdout", stdout), \
+                    patch("sys.stderr", stderr):
+                code = verify_main(["--report", str(report_path)])
+            self.assertEqual(code, 1)
+            verify_mock.assert_not_called()
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["skippedHosts"], ["codex", "claude", "antigravity"])
+        self.assertIn("No supported host CLIs found", report["error"])
+        self.assertIn("No supported host CLIs found", stderr.getvalue())
+
+    def test_explicit_hosts_do_not_skip_missing_executable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report_path = Path(temp) / "report.json"
+            scratch = Path(temp) / "scratch"
+            with patch("scripts.verify_lifecycle.shutil.which", return_value=None), \
+                    patch("sys.stdout", new_callable=io.StringIO), \
+                    patch("sys.stderr", new_callable=io.StringIO):
+                code = verify_main(["--hosts", "codex", "--scratch", str(scratch), "--report", str(report_path)])
+            self.assertEqual(code, 1)
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertFalse(report["passed"])
+        self.assertNotIn("skippedHosts", report)
+        self.assertEqual([item["host"] for item in report["hosts"]], ["codex"])
+        self.assertIn("codex", report["hosts"][0]["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

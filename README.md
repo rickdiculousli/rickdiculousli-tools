@@ -576,21 +576,24 @@ sync deletes it.
 ## Verify without changing your installed plugins
 
 Development scripts require Python **3.10+**, with no third-party packages.
-Lifecycle verification additionally requires `codex` and `claude` on PATH with
-the plugin subcommands used above. The tested versions are recorded in
+Lifecycle verification requires at least one supported host CLI (`codex`, `claude`,
+or `agy`) on PATH; by default it verifies every available host and skips missing
+ones, while an explicit `--hosts` still fails if any requested CLI is missing.
+The tested versions are recorded in
 [docs/verification.md](docs/verification.md); older releases may differ.
 
 ```sh
 python3 scripts/verify_lifecycle.py --report "${XDG_CACHE_HOME:-$HOME/.cache}/rickdiculousli-tools/verification/plugin-verification.json"
-# For a Codex-only run, add --hosts codex.
+# To target specific host(s), pass --hosts claude antigravity.
 ```
 
 This registers the marketplace, discovers and installs every catalog plugin,
 confirms enabled state, compares every committed plugin file with its installed
 copy byte for byte (reporting missing, changed, and extra files), uninstalls the
 plugins, and
-removes the marketplace in disposable profiles. It fails on missing CLIs,
-unsupported output, or incomplete stages. A JSON report retains command output
+removes the marketplace in disposable profiles. It fails if no supported host CLI
+is available, if an explicitly requested CLI is missing, or on unsupported output
+or incomplete stages. A JSON report retains command output
 and any cleanup failures. Temporary profiles are deleted afterward.
 
 Contributor instructions live in [AGENTS.md](AGENTS.md); Claude Code imports

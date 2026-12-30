@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify both native plugin lifecycles in disposable configuration profiles."""
+"""Verify native plugin lifecycles across available hosts in disposable configuration profiles."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -51,6 +51,11 @@ def require(condition: bool, message: str) -> None:
 
 
 HOST_DIRECTORIES = (".claude-plugin", ".codex-plugin")
+HOST_EXECUTABLES = {
+    "codex": "codex",
+    "claude": "claude",
+    "antigravity": "agy",
+}
 IGNORED_NAMES = ("__pycache__", ".DS_Store")
 GLOBAL_FILES = frozenset({
     "catalog.json",
@@ -432,16 +437,27 @@ def verify_host(host: str, root: Path, profile: Path, selected_plugins: list[str
     return result
 
 
+def resolve_hosts(requested: list[str] | None) -> tuple[list[str], list[str]]:
+    """Return (hosts_to_run, skipped_missing_hosts). Explicit --hosts are never skipped."""
+    if requested is not None:
+        return list(dict.fromkeys(requested)), []
+    present: list[str] = []
+    missing: list[str] = []
+    for host, executable in HOST_EXECUTABLES.items():
+        if shutil.which(executable):
+            present.append(host)
+        else:
+            missing.append(host)
+    return present, missing
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, help="Write JSON evidence, including any failures")
     parser.add_argument("--scratch", type=Path,
                         help="Directory for the disposable profiles (default: the XDG cache, never /tmp)")
-    default_hosts = ['codex', 'claude']
-    if shutil.which('agy'):
-        default_hosts.append('antigravity')
-    parser.add_argument('--hosts', nargs='+', choices=('codex', 'claude', 'antigravity'), default=default_hosts,
-                        help='Hosts to verify (default: codex, claude, plus antigravity when agy is on PATH)')
+    parser.add_argument("--hosts", nargs="+", choices=tuple(HOST_EXECUTABLES), default=None,
+                        help="Hosts to verify (default: all available hosts on PATH from codex, claude, antigravity)")
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--plugins", nargs="+", metavar="NAME",
                        help="Verify only the named catalog plugin(s) (marketplace discovery still checks all)")
@@ -478,7 +494,21 @@ def main(argv: list[str] | None = None) -> int:
     else:
         scope_note = ""
 
-    hosts = list(dict.fromkeys(args.hosts))
+    hosts, skipped_hosts = resolve_hosts(args.hosts)
+    if skipped_hosts:
+        report["skippedHosts"] = skipped_hosts
+        print(f"Skipping missing host(s): {', '.join(skipped_hosts)}", flush=True)
+    if not hosts:
+        message = f"No supported host CLIs found on PATH (checked: {', '.join(HOST_EXECUTABLES.values())})."
+        print(message, file=sys.stderr)
+        report["passed"] = False
+        report["error"] = message
+        if args.report:
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            print(f"Evidence: {args.report}")
+        return 1
+
     root = args.scratch or scratch_root(dict(os.environ), Path.home())
     root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="profiles-", dir=root) as directory:
