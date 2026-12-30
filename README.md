@@ -24,6 +24,7 @@ the current user. Author and marketplace names are shared package identity.
 | `weed-audit` | Supported host (subagent support recommended for large diffs) |
 | `anti-slop` | Supported host; the output style and the `doc-reviewer` agent need Claude Code, and other hosts need subagents for `review-doc` |
 | `ablate-text` | Supported host; ablation trials use an installed headless agent CLI (`claude` or `codex`) on PATH |
+| `ui-walkthrough` | Supported host and Python 3.10+ |
 
 Recorded live quota/transcript checks cover Apple Silicon macOS and Ubuntu x86_64.
 Intel Mac speech-backend dependency selection is covered by a metadata regression test;
@@ -54,6 +55,7 @@ See [verification evidence and scope](docs/verification.md).
 | `weed-audit` | `weed-audit` skill: read-only audit of a long autonomous or multi-agent run for weeds and proxy collapse; prompts the user to confirm when triggered automatically |
 | `anti-slop` | `lean-chat` output style for Claude Code chat replies; `architecture-doc`, `readme-doc`, `spec-doc` and `runbook-doc` skills, each with its in-scope and out-of-scope lists; `review-doc` skill and `doc-reviewer` agent: a second pass on a Markdown doc by an editor that sees only the file and its doc type |
 | `ablate-text` | `ablate-text` skill: audits agent-facing docs, skills, and `AGENTS.md`, codifies enforceable rules into types, lints, and tests, and runs isolated A/B ablations to prove what surviving text earns its context window |
+| `ui-walkthrough` | `ui-walkthrough` skill: renders structured JSON specs into interactive State → Intent → Morph HTML walkthroughs with lifted note scraps, painterly pointers, dotted movement arrows, and real project theme tokens |
 
 ## Visual audit reports
 
@@ -73,6 +75,23 @@ To render a report by hand:
 
 ```sh
 python3 plugins/visual-audit/skills/audit-report/scripts/render_report.py report.json -o report.html
+```
+
+## UI walkthroughs
+
+Ask for a visual walkthrough of UI or layout changes (`/ui-walkthrough:ui-walkthrough`
+in Claude Code, or `$ui-walkthrough` in Codex). The agent writes a structured JSON
+spec and renders it with the bundled Python 3 standard-library script into a
+self-contained interactive HTML deck with clickable State and `→ WHY` intent beats,
+lifted dog-eared note scraps, painterly callout arrows, dotted component-movement
+arrows, and dark/light tokens matching the project. See the
+[schema reference](plugins/ui-walkthrough/skills/ui-walkthrough/reference/schema.md)
+and [worked example](plugins/ui-walkthrough/skills/ui-walkthrough/reference/example-walkthrough.json).
+To render a walkthrough or frozen per-beat verification snapshots by hand:
+
+```sh
+python3 plugins/ui-walkthrough/skills/ui-walkthrough/scripts/render_walkthrough.py spec.json -o walkthrough.html
+python3 plugins/ui-walkthrough/skills/ui-walkthrough/scripts/render_walkthrough.py spec.json --preview-dir preview-beats
 ```
 
 ## Quota and YouTube ingestion
@@ -326,6 +345,7 @@ claude plugin install ui-onboarding@rickdiculousli-tools
 claude plugin install context-nudge@rickdiculousli-tools
 claude plugin install weed-audit@rickdiculousli-tools
 claude plugin install anti-slop@rickdiculousli-tools
+claude plugin install ui-walkthrough@rickdiculousli-tools
 claude plugin list --available --json
 claude plugin details visual-audit
 ```
@@ -351,6 +371,7 @@ codex plugin add ui-onboarding@rickdiculousli-tools
 codex plugin add context-nudge@rickdiculousli-tools
 codex plugin add weed-audit@rickdiculousli-tools
 codex plugin add anti-slop@rickdiculousli-tools
+codex plugin add ui-walkthrough@rickdiculousli-tools
 codex plugin list --marketplace rickdiculousli-tools --available --json
 ```
 
@@ -396,6 +417,7 @@ claude plugin uninstall hillclimb@rickdiculousli-tools
 claude plugin uninstall ui-onboarding@rickdiculousli-tools
 claude plugin uninstall weed-audit@rickdiculousli-tools
 claude plugin uninstall anti-slop@rickdiculousli-tools
+claude plugin uninstall ui-walkthrough@rickdiculousli-tools
 claude plugin marketplace remove rickdiculousli-tools
 
 codex plugin remove visual-audit@rickdiculousli-tools
@@ -411,6 +433,7 @@ codex plugin remove hillclimb@rickdiculousli-tools
 codex plugin remove ui-onboarding@rickdiculousli-tools
 codex plugin remove weed-audit@rickdiculousli-tools
 codex plugin remove anti-slop@rickdiculousli-tools
+codex plugin remove ui-walkthrough@rickdiculousli-tools
 codex plugin marketplace remove rickdiculousli-tools
 ```
 

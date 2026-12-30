@@ -1,0 +1,16 @@
+{
+  "name": "ui-walkthrough",
+  "version": "0.1.0",
+  "description": "Builds interactive State -> Intent -> Morph HTML walkthroughs for explaining UI and layout changes visually.",
+  "author": {
+    "name": "Rick Li"
+  },
+  "keywords": [
+    "ui",
+    "walkthrough",
+    "animation",
+    "explainer",
+    "visualization"
+  ],
+  "skills": "./skills/"
+}

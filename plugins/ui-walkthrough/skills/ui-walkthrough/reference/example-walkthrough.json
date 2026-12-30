@@ -1,0 +1,292 @@
+{
+  "version": 1,
+  "title": "Alert Inbox Refactor — 7-Beat Morph Walkthrough",
+  "theme": {
+    "default": "dark",
+    "dark": {
+      "bg": "#0b0b0b",
+      "surface": "#141414",
+      "surface_2": "#1b1b1b",
+      "surface_3": "#252525",
+      "label": "#f3f3f1",
+      "green": "#44ad7d",
+      "green_text": "#52b082",
+      "amber": "#cfa454",
+      "amber_text": "#d6ac5c",
+      "red": "#dc6464",
+      "red_text": "#e67878"
+    },
+    "light": {
+      "bg": "#f6f5f2",
+      "surface": "#ffffff",
+      "surface_2": "#f0efe9",
+      "surface_3": "#e5e3db",
+      "label": "#111111",
+      "green": "#1c6b48",
+      "green_text": "#1c6b48",
+      "amber": "#8f6215",
+      "amber_text": "#8f6215",
+      "red": "#b23232",
+      "red_text": "#b23232"
+    }
+  },
+  "stage": {
+    "width": 688,
+    "height": 424,
+    "divider_x": 424,
+    "left_label": "INBOX PAGE (/)",
+    "right_label": "OTHER PAGES"
+  },
+  "boxes": [
+    { "id": "hero", "layer": "container" },
+    { "id": "triage", "layer": "container" },
+    { "id": "queue", "layer": "container" },
+    { "id": "card1", "layer": "card", "surface": "surface-2" },
+    { "id": "card2", "layer": "card", "surface": "surface-2" },
+    { "id": "card3", "layer": "card", "surface": "surface-2" },
+    { "id": "wake", "layer": "card", "surface": "dashed-green" },
+    { "id": "severity", "layer": "detail" },
+    { "id": "policy", "layer": "detail" },
+    { "id": "history", "layer": "detail" },
+    { "id": "drawer", "layer": "detail" },
+    { "id": "audit", "layer": "detail" }
+  ],
+  "states": [
+    {
+      "label": "Before",
+      "badge": "STATE 01 · BEFORE",
+      "caption": "**Before:** Alert Queue repeats 3 duplicate cards for the same incident while Priority Triage sits empty and Severity + Escalation live on separate pages.",
+      "boxes": {
+        "hero": { "x": 16, "y": 38, "w": 392, "h": 42, "title": "Incident Summary", "badge": "0 PRIORITY INCIDENTS" },
+        "triage": { "x": 16, "y": 90, "w": 392, "h": 70, "title": "Priority Triage", "badge": "0 OPEN", "body": "No grouped incidents surfaced here." },
+        "queue": { "x": 16, "y": 170, "w": 392, "h": 238, "title": "Alert Queue", "badge": "3 DUE", "badge_tone": "amber" },
+        "card1": { "x": 28, "y": 208, "w": 368, "h": 58, "title": "ALERT · API-US-EAST", "badge": "4M PAST", "badge_tone": "amber", "body": "“Latency threshold breached on shared gateway…”" },
+        "card2": { "x": 28, "y": 274, "w": 368, "h": 58, "title": "ALERT · API-EU-WEST", "badge": "4M PAST", "badge_tone": "amber", "body": "duplicate alert body" },
+        "card3": { "x": 28, "y": 340, "w": 368, "h": 58, "title": "ALERT · API-AP-SOUTH", "badge": "4M PAST", "badge_tone": "amber", "body": "duplicate alert body" },
+        "severity": {
+          "x": 440, "y": 44, "w": 232, "h": 112, "title": "Severity Signal", "badge": "METRICS VIEW",
+          "bar": {
+            "segments": [
+              { "pct": 20, "tone": "green", "label": "2 ok" },
+              { "pct": 10, "tone": "amber", "label": "1 warn" },
+              { "pct": 70, "tone": "red", "label": "7 crit" }
+            ],
+            "caption": "08:05 → 08:12 → 08:20"
+          }
+        },
+        "policy": {
+          "x": 440, "y": 172, "w": 232, "h": 112, "title": "Escalation Policy", "badge": "RUNBOOK",
+          "rows": [
+            { "text": "✕ Auto-retry window", "meta": "Failed", "muted": true },
+            { "text": "○ Failover cutover", "meta": "in 5m", "muted": false }
+          ]
+        },
+        "history": { "x": 440, "y": 300, "w": 232, "h": 96, "title": "Incident History", "badge": "ARCHIVE", "body": "Full stack trace · Owner rule · Rollback check" },
+        "drawer": { "hidden": true, "x": 440, "y": 96, "w": 232, "h": 112 },
+        "audit": { "hidden": true, "x": 440, "y": 236, "w": 232, "h": 112 },
+        "wake": { "hidden": true, "x": 28, "y": 192, "w": 368, "h": 52 }
+      }
+    },
+    {
+      "label": "Promoted",
+      "badge": "STATE 02 · PROMOTED",
+      "caption": "**Promoted:** One grouped incident brief now sits in Priority Triage and empty Alert Queue crosses out to 0px — but raw log jargon remains without proof.",
+      "boxes": {
+        "hero": { "x": 16, "y": 38, "w": 392, "h": 42, "title": "Incident Summary", "badge": "1 PRIORITY INCIDENT", "badge_tone": "green" },
+        "triage": { "x": 16, "y": 90, "w": 392, "h": 214, "title": "Priority Triage", "badge": "1 OPEN", "badge_tone": "green" },
+        "queue": { "x": 16, "y": 320, "w": 392, "h": 64, "title": "Alert Queue", "badge": "0 DUE", "badge_tone": "amber", "crossed_label": "0 QUEUED → COLLAPSED 0PX" },
+        "card1": {
+          "x": 28, "y": 128, "w": 368, "h": 164, "title": "Gateway · US-E, EU-W, AP-S", "badge": "DEGRADED", "badge_tone": "red",
+          "cut_text": "Upstream pool shard-09 exhausted 4,096 sockets after legacy deploy…",
+          "cut_badge": "CUT & FOLD",
+          "placeholder": "No severity bar or 09:00 cutover context here yet"
+        },
+        "card2": { "hidden": true, "x": 28, "y": 146, "w": 368, "h": 58, "scale": 0.92 },
+        "card3": { "hidden": true, "x": 28, "y": 152, "w": 368, "h": 58, "scale": 0.92 },
+        "severity": {
+          "x": 440, "y": 44, "w": 232, "h": 112, "title": "Severity Signal", "badge": "METRICS VIEW",
+          "bar": {
+            "segments": [
+              { "pct": 20, "tone": "green", "label": "2 ok" },
+              { "pct": 10, "tone": "amber", "label": "1 warn" },
+              { "pct": 70, "tone": "red", "label": "7 crit" }
+            ],
+            "caption": "08:05 → 08:12 → 08:20"
+          }
+        },
+        "policy": {
+          "x": 440, "y": 172, "w": 232, "h": 112, "title": "Escalation Policy", "badge": "RUNBOOK",
+          "rows": [
+            { "text": "✕ Auto-retry window", "meta": "Failed", "muted": true },
+            { "text": "○ Failover cutover", "meta": "in 5m", "muted": false }
+          ]
+        },
+        "history": { "x": 440, "y": 300, "w": 232, "h": 96, "title": "Incident History", "badge": "ARCHIVE", "body": "Full stack trace · Owner rule · Rollback check" },
+        "drawer": { "hidden": true, "x": 440, "y": 96, "w": 232, "h": 112 },
+        "audit": { "hidden": true, "x": 440, "y": 236, "w": 232, "h": 112 },
+        "wake": { "hidden": true, "x": 28, "y": 192, "w": 368, "h": 52 }
+      }
+    },
+    {
+      "label": "Proof + Fold",
+      "badge": "STATE 03 · PROOF + FOLD",
+      "right_label": "SUPPORT",
+      "caption": "**Proof + Fold:** Severity and Escalation sit side-by-side inside the brief, deep trace history folds closed, and Snooze anchors the action row.",
+      "boxes": {
+        "hero": { "x": 16, "y": 38, "w": 392, "h": 42, "title": "Incident Summary", "badge": "1 PRIORITY INCIDENT", "badge_tone": "green" },
+        "triage": { "x": 16, "y": 90, "w": 392, "h": 318, "title": "Priority Triage", "badge": "1 OPEN", "badge_tone": "green" },
+        "queue": { "hidden": true, "x": 16, "y": 412, "w": 392, "h": 4 },
+        "card1": {
+          "x": 28, "y": 128, "w": 368, "h": 268, "title": "Wait 5m for failover cutover, or page", "badge": "3 REGIONS",
+          "body": "Shared gateway is saturated — user requests are queuing.",
+          "actions": [
+            { "id": "snooze", "label": "Snooze until 09:00", "primary": true },
+            { "label": "Page on-call" },
+            { "label": "Detail" }
+          ]
+        },
+        "card2": { "hidden": true, "x": 28, "y": 146, "w": 368, "h": 58, "scale": 0.92 },
+        "card3": { "hidden": true, "x": 28, "y": 152, "w": 368, "h": 58, "scale": 0.92 },
+        "severity": {
+          "x": 40, "y": 198, "w": 168, "h": 94, "title": "Severity signal",
+          "bar": {
+            "segments": [
+              { "pct": 20, "tone": "green", "label": "2 ok" },
+              { "pct": 10, "tone": "amber", "label": "1 warn" },
+              { "pct": 70, "tone": "red", "label": "7 crit" }
+            ],
+            "caption": "08:05 → 08:12 → 08:20"
+          }
+        },
+        "policy": {
+          "x": 216, "y": 198, "w": 168, "h": 94, "title": "Escalation",
+          "rows": [
+            { "text": "✕ Auto-retry", "meta": "Failed", "muted": true },
+            { "text": "○ Failover", "meta": "in 5m", "muted": false }
+          ]
+        },
+        "history": { "x": 40, "y": 300, "w": 344, "h": 34, "title": "▸ Full trace & rollback rules", "badge": "FOLDED" },
+        "drawer": { "x": 440, "y": 96, "w": 232, "h": 112, "title": "Incident Drawer", "badge": "ON DEMAND", "body": "Runbook · Owner rule · Full trace · Escalate / Snooze" },
+        "audit": { "x": 440, "y": 236, "w": 232, "h": 112, "title": "Snooze Ledger", "badge": "EVENTS.JSONL", "body": "Idle — awaits triage decision", "mono_body": true },
+        "wake": { "hidden": true, "x": 28, "y": 192, "w": 368, "h": 52 }
+      }
+    },
+    {
+      "label": "Snooze Loop",
+      "badge": "STATE 04 · SNOOZE LOOP",
+      "right_label": "SUPPORT",
+      "caption": "**Snooze Loop:** Inbox settles to 0 open items while the Snooze Ledger holds the timed wake-up and re-opens the brief at 09:00.",
+      "boxes": {
+        "hero": { "x": 16, "y": 38, "w": 392, "h": 42, "title": "Incident Summary", "badge": "0 OPEN · 1 SNOOZED" },
+        "triage": { "x": 16, "y": 90, "w": 392, "h": 166, "title": "Priority Triage", "badge": "0 OPEN · 1 SNOOZED" },
+        "queue": { "hidden": true, "x": 16, "y": 412, "w": 392, "h": 4 },
+        "card1": { "x": 28, "y": 128, "w": 368, "h": 54, "title": "Gateway · US-E, EU-W, AP-S", "badge": "SNOOZED UNTIL 09:00", "badge_tone": "green", "body": "Receded · waiting for failover cutover", "mono_body": true },
+        "card2": { "hidden": true, "x": 28, "y": 146, "w": 368, "h": 58 },
+        "card3": { "hidden": true, "x": 28, "y": 152, "w": 368, "h": 58 },
+        "severity": { "hidden": true, "x": 40, "y": 144, "w": 168, "h": 26, "scale": 0.9 },
+        "policy": { "hidden": true, "x": 216, "y": 144, "w": 168, "h": 26, "scale": 0.9 },
+        "history": { "hidden": true, "x": 40, "y": 148, "w": 344, "h": 24, "scale": 0.92 },
+        "wake": { "x": 28, "y": 192, "w": 368, "h": 52, "title": "↺ 09:00 (in 5m) → Auto-resurfaces", "badge": "TIMER ARMED", "badge_tone": "green", "body": "Expired snooze re-opens brief & resets SLA clock." },
+        "drawer": { "x": 440, "y": 96, "w": 232, "h": 112, "title": "Incident Drawer", "badge": "ON DEMAND", "body": "Runbook · Owner rule · Full trace · Escalate / Snooze" },
+        "audit": { "x": 440, "y": 236, "w": 232, "h": 112, "title": "Snooze Ledger", "badge": "WRITTEN", "badge_tone": "green", "spot": "green", "body": "snooze-gateway-3regions-until-09:00", "mono_body": true }
+      },
+      "loop_arrows": [
+        { "path": "M 440 286 C 414 286, 424 218, 401 218", "tone": "green" }
+      ]
+    }
+  ],
+  "intents": [
+    {
+      "badge": "INTENT 01 → 02 · PLAN",
+      "caption": "**Intent (01 → 02):** Spotlight the 3 duplicate alerts → merge into 1 grouped brief, lift UP into Priority Triage, sync summary count (0 → 1), and collapse empty Alert Queue.",
+      "dim": ["severity", "policy", "history"],
+      "hide_body": ["triage"],
+      "dim_right_label": true,
+      "spotlights": {
+        "hero": "green",
+        "triage": "green",
+        "queue": "red",
+        "card1": "amber",
+        "card2": "amber",
+        "card3": "amber"
+      },
+      "ghosts": [
+        { "x": 26, "y": 120, "w": 372, "h": 30, "label": "DESTINATION: 1 GROUPED INCIDENT BRIEF", "tone": "green" }
+      ],
+      "move_arrows": [
+        { "path": "M 401 226 L 411 226 L 411 380 L 401 380", "tone": "amber", "style": "bracket" },
+        { "path": "M 411 303 C 433 303, 433 135, 404 135", "tone": "green", "style": "dashed" },
+        { "path": "M 352 90 L 352 82", "tone": "green", "style": "solid" }
+      ],
+      "notes": [
+        { "num": 2, "kicker": "PROMOTE TO TRIAGE", "body": "Incident calls belong in **Priority Triage** (syncing summary **0 → 1**).", "tone": "green", "x": 458, "y": 56, "w": 208, "tilt": -1.4 },
+        { "num": 1, "kicker": "COLLAPSE FAN-OUT", "body": "One gateway spike fanned out to 3 regions. Merge **3 → 1** brief.", "tone": "amber", "x": 464, "y": 184, "w": 204, "tilt": 1.3 },
+        { "num": 3, "kicker": "EMPTY → 0PX", "body": "Once incidents lift out, **Alert Queue** vanishes until standalone alerts exist.", "tone": "red", "x": 460, "y": 312, "w": 208, "tilt": -1.1 }
+      ],
+      "paint_arrows": [
+        { "path": "M 456 82 Q 430 68, 406 94", "head": "M 418 93 L 404 96 L 408 82", "tone": "green" },
+        { "path": "M 462 222 Q 438 238, 417 262", "head": "M 428 262 L 415 264 L 419 250", "tone": "amber" },
+        { "path": "M 462 356 Q 436 376, 412 390", "head": "M 424 391 L 410 391 L 416 379", "tone": "red" }
+      ]
+    },
+    {
+      "badge": "INTENT 02 → 03 · PLAN",
+      "caption": "**Intent (02 → 03):** Cut raw stack jargon to 1 plain sentence, pull the Severity bar & Escalation policy inline, and fold deep trace rules closed.",
+      "dim": ["hero", "queue"],
+      "mark_cut": ["card1"],
+      "hide_placeholder": ["card1"],
+      "spotlights": {
+        "triage": "green",
+        "severity": "green",
+        "policy": "amber"
+      },
+      "ghosts": [
+        { "x": 39, "y": 214, "w": 168, "h": 66, "label": "INCOMING:\nSEVERITY BAR", "tone": "green" },
+        { "x": 215, "y": 214, "w": 168, "h": 66, "label": "INCOMING:\nESCALATION", "tone": "amber" }
+      ],
+      "move_arrows": [
+        { "path": "M 440 126 C 414 126, 424 206, 380 206 L 136 206 C 126 206, 123 208, 123 212", "tone": "green", "style": "dashed" },
+        { "path": "M 440 247 L 387 247", "tone": "amber", "style": "dashed" },
+        { "path": "M 440 318 C 418 318, 418 294, 382 294", "tone": "neutral", "style": "dashed" }
+      ],
+      "notes": [
+        { "num": 1, "kicker": "PLAIN LEAD COPY", "body": "Cut raw **shard socket jargon** to 1 plain impact line.", "tone": "red", "x": 132, "y": 10, "w": 252, "tilt": -1.3 },
+        { "num": 2, "kicker": "PULL PROOF IN", "body": "Surface **2/1/7 bar** & **09:00 failover** inline so the call proves itself.", "tone": "green", "x": 22, "y": 324, "w": 188, "tilt": 1.5 },
+        { "num": 3, "kicker": "FOLD DEEP TRACE", "body": "Tuck stack trace, owner rule & rollback check into a closed fold.", "tone": "amber", "x": 230, "y": 328, "w": 182, "tilt": -1.2 }
+      ],
+      "paint_arrows": [
+        { "path": "M 134 38 C 44 38, 8 112, 36 174", "head": "M 24 169 L 38 176 L 37 160", "tone": "red" },
+        { "path": "M 116 322 Q 106 300, 120 282", "head": "M 110 287 L 122 279 L 124 294", "tone": "green" },
+        { "path": "M 412 362 Q 428 360, 444 348", "head": "M 432 347 L 446 346 L 441 359", "tone": "amber" }
+      ]
+    },
+    {
+      "badge": "INTENT 03 → 04 · PLAN",
+      "caption": "**Intent (03 → 04):** Clicking Snooze until 09:00 writes a timed deferral to Snooze Ledger, recedes the card to 1 line, and arms auto-resurface.",
+      "dim": ["drawer", "severity", "policy", "history"],
+      "dim_upper": ["card1"],
+      "spot_action": "snooze",
+      "spotlights": {
+        "hero": "green",
+        "audit": "green"
+      },
+      "ghosts": [
+        { "x": 38, "y": 136, "w": 348, "h": 42, "label": "AFTER CLICK: COLLAPSES TO 1-LINE SNOOZED STRIP", "tone": "green" }
+      ],
+      "move_arrows": [
+        { "path": "M 92 385 L 92 412 L 556 412 L 556 353", "tone": "amber", "style": "dashed" },
+        { "path": "M 440 264 C 414 264, 422 157, 391 157", "tone": "green", "style": "dashed" }
+      ],
+      "notes": [
+        { "num": 1, "kicker": "TIMED SNOOZE", "body": "Writes `snooze-…-until-09:00` for all 3 regions in **Snooze Ledger**.", "tone": "amber", "x": 94, "y": 204, "w": 254, "tilt": -1.4 },
+        { "num": 2, "kicker": "RECEDE & WAKE", "body": "Collapses to 1 line; **09:00** re-opens it & resets the SLA clock.", "tone": "green", "x": 454, "y": 74, "w": 210, "tilt": 1.5 },
+        { "num": 3, "kicker": "SETTLED INBOX", "body": "Summary flips **1 Open → 0 Open · 1 Snoozed** until 09:00.", "tone": "green", "x": 24, "y": 10, "w": 222, "tilt": 0.9 }
+      ],
+      "paint_arrows": [
+        { "path": "M 128 264 Q 88 296, 94 344", "head": "M 85 335 L 95 346 L 102 332", "tone": "amber" },
+        { "path": "M 454 114 Q 422 118, 390 144", "head": "M 402 145 L 388 146 L 394 133", "tone": "green" },
+        { "path": "M 244 38 Q 262 34, 276 50", "head": "M 265 51 L 278 52 L 273 39", "tone": "green" }
+      ]
+    }
+  ]
+}

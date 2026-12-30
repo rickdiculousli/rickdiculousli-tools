@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{{TITLE}}</title>
+<style>
+{{CSS}}
+{{THEME_OVERRIDES}}
+</style>
+</head>
+<body>
+<div id="app" data-theme="{{INITIAL_THEME}}">
+  <div class="topbar">
+    <div class="hint">Click any state or &rarr; WHY &middot; Space pauses &middot; &larr;/&rarr; steps</div>
+    <div class="controls">
+      <button class="btn" id="btn-prev" type="button">&larr; Prev</button>
+      <button class="btn active" id="btn-play" type="button">&#10074;&#10074; Pause</button>
+      <button class="btn" id="btn-next" type="button">Next &rarr;</button>
+      <button class="btn" id="btn-theme" type="button">{{THEME_LABEL}}</button>
+    </div>
+  </div>
+
+  <div class="deck">
+    <div class="rail" id="rail" role="tablist" aria-label="Walkthrough beats"></div>
+
+    <div class="stage-scroll">
+      <div class="stage" id="stage">
+        <svg width="0" height="0" style="position:absolute;">
+          <defs>
+            <filter id="painterly" filterUnits="userSpaceOnUse" x="-32" y="-32" width="752" height="488">
+              <feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="2" seed="7" result="noise" />
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.1" xChannelSelector="R" yChannelSelector="G" result="brushed" />
+              <feDropShadow id="painterly-shadow" dx="0" dy="5" stdDeviation="3.2" flood-color="#000000" flood-opacity="0.62" />
+            </filter>
+          </defs>
+        </svg>
+        <div class="col-sep" id="col-sep"></div>
+        <div class="col-lbl" id="lbl-left"></div>
+        <div class="col-lbl" id="lbl-right"></div>
+        <div class="mode-badge" id="mode-badge"></div>
+      </div>
+    </div>
+
+    <div class="caption">
+      <div id="cap-text"></div>
+      <div class="step-idx" id="cap-idx"></div>
+    </div>
+
+    <div class="micro-strip" id="micro-strip" hidden></div>
+  </div>
+</div>
+
+<script id="walkthrough-spec" type="application/json">{{SPEC_JSON}}</script>
+<script id="walkthrough-config" type="application/json">{{CONFIG_JSON}}</script>
+<script>
+{{JS}}
+</script>
+</body>
+</html>

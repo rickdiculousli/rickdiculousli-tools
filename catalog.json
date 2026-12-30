@@ -19,6 +19,7 @@
     "plugins/context-nudge",
     "plugins/weed-audit",
     "plugins/anti-slop",
-    "plugins/ablate-text"
+    "plugins/ablate-text",
+    "plugins/ui-walkthrough"
   ]
 }
